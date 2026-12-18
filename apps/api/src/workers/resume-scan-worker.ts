@@ -79,7 +79,17 @@ async function processResume(resume: { id: string; candidateId: string; storageK
   if (!object.Body) throw new Error("Resume object has an empty body.");
   const bytes = Buffer.from(await object.Body.transformToByteArray());
   if (bytes.length !== resume.sizeBytes) throw new Error("Stored resume size does not match the database record.");
-  validateResumeFileSignature(bytes, resume.mimeType);
+  try {
+    validateResumeFileSignature(bytes, resume.mimeType);
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : "Resume file signature validation failed.";
+    await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: resume.storageKey }));
+    await prisma.resume.update({ where: { id: resume.id }, data: { status: "REJECTED", scanStartedAt: null, scanError: reason } });
+    try {
+      await prisma.auditLog.create({ data: { action: "RESUME_REJECTED_INVALID_FILE", entityType: "RESUME", entityId: resume.id, metadata: { reason } } });
+    } catch (auditError) { console.error("Unable to write invalid resume audit event:", auditError); }
+    return;
+  }
   const result = await scanBufferWithClamAV(bytes);
 
   if (!result.clean) {
