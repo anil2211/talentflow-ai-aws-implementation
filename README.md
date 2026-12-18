@@ -10,7 +10,7 @@ A full-stack recruitment and talent-management platform with a React + Tailwind 
 - **API:** Express, TypeScript, Helmet, CORS allowlist, JSON payload limits and API rate limiting.
 - **Database:** PostgreSQL with Prisma schema and initial migration for users, jobs, candidates, applications, resumes, interviews and audit logs.
 - **API endpoints:** candidate registration/login with bcrypt password hashing and expiring JWTs; role-guarded recruiter operations; job creation, candidate application intake, candidate listing, application pipeline/stage changes, interview listing/creation, resume presigned upload intake, deterministic skill matching and overview analytics.
-- **Infrastructure:** Terraform foundation for VPC and public/private subnet tiers, private encrypted/versioned S3 resume storage, encrypted SQS processing/DLQ queues and CloudWatch alarms. Optional ECS cluster, ECR repositories and task IAM foundation are available behind a disabled-by-default flag. ECS task definitions/services, task networking and ALB web/API routing are not implemented yet. No AWS resources are created automatically.
+- **Infrastructure:** Terraform foundation for VPC and public/private subnet tiers, private encrypted/versioned S3 resume storage, encrypted SQS processing/DLQ queues and CloudWatch alarms. Optional ECS cluster, ECR repositories and task IAM foundation are available behind a disabled-by-default flag. ECS Fargate task definitions for API/web/three workers, CloudWatch logs, task security groups, per-task IAM policies, optional ECS services and ALB API/web routing are implemented behind separate disabled-by-default flags. No AWS resources are created automatically.
 - **Queue processing:** Versioned event producers and SQS consumers are wired for resume scan and extraction. The notification worker dispatches transactional outbox rows to SQS and consumes notification events when `SQS_NOTIFICATION_QUEUE_URL` is configured. Database polling remains active as a recovery/fallback path. Delivery is at-least-once; durable database event-ID deduplication and live AWS DLQ integration tests are still pending. See [SQS consumer contract](docs/sqs-consumers.md).
 - **CI:** GitHub Actions typecheck, unit tests, web/API build and Terraform format/validation workflow.
 
@@ -120,7 +120,7 @@ API readiness: http://localhost:3000/health
 - [Architecture](docs/architecture.md)
 - [Development notes](docs/development.md)
 - [Terraform](infrastructure/terraform/README.md)
-- [Container deployment](docs/container-deployment.md)
+- [Container deployment](docs/container-deployment.md)\n- [ECS deployment foundation](docs/ecs-deployment.md)\n- [Security review](docs/security-review.md)
 - [SQS consumer contract](docs/sqs-consumers.md)
 
 ## Verification status

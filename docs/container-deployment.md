@@ -48,3 +48,16 @@ SQS delivery is at-least-once. The consumer deletes messages only after handlers
 - Apply database migrations as a one-off deployment task before shifting API traffic; do not run migrations independently in every API replica.
 - Use private subnets for API and worker tasks. Provide controlled egress through VPC endpoints or an explicitly cost-reviewed NAT design.
 - The Terraform environment has not been applied. Image builds and CI do not create AWS resources.
+
+
+## Local Docker Compose stack
+
+Copy .env.compose.example to .env and replace JWT_SECRET and ADMIN_PASSWORD with unique local values. Then run:
+
+```powershell
+docker compose up --build
+```
+
+Compose starts PostgreSQL, waits for readiness, applies Prisma migrations and seeds sample jobs/admin, then starts API and web. Open http://localhost:5173; API health is http://localhost:3000/health. Stop with docker compose down. Add -v only when intentionally deleting the local database volume.
+
+This local stack does not emulate S3, SQS, SMTP or ClamAV. Resume upload/scanning and notification delivery require those external services and credentials; Compose does not create AWS resources.
