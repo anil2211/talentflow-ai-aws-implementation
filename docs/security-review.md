@@ -5,17 +5,17 @@
 - Candidate data handlers apply candidate ownership filters; recruiter/admin routes use role guards.
 - Resume uploads are limited by declared MIME type and size, stored in a private bucket, signature-validated and scanned before promotion to the clean prefix.
 - SQS queues use encryption and DLQ redrive. Consumers acknowledge only after handlers complete.
-- ECS task IAM roles are separated for API, resume scan, extraction and notifications. Task ingress is limited to ALB security group sources.
+- ECS task IAM roles and execution roles are separated by component. Secret reads are restricted to the matching execution role; task IAM scopes S3 quarantine/clean prefixes and the required individual SQS queues. Task ingress is limited to ALB security group sources.
 - ECS resources/services remain opt-in. CI does not apply Terraform or push container images.
 
 ## Required before production
-- Configure secret environment mappings and exact secret ARNs for DATABASE_URL, JWT_SECRET and SMTP variables. Keep execution-role permissions synchronized with secret ARNs.
+- Configure `container_task_secret_environment` and `container_task_secret_arns` for each backend task. Every backend task needs DATABASE_URL, API needs JWT_SECRET, and notification needs SMTP_HOST/MAIL_FROM. Keep SMTP credentials only on the notification task.
 - Replace bootstrap image tags with immutable tags only after an approved image build/push.
 - Configure web_origins to the real HTTPS origin and use a certificate matching the application domain.
-- Initial Fargate wiring uses public subnets with public IPs to avoid NAT gateway cost. Task security groups have no public ingress and allow application ports only from the ALB. This is a cost trade-off, not private-subnet isolation. Private-only deployment requires NAT or ECR, Logs, S3 and SQS VPC endpoints.
+- Dev Fargate wiring uses public subnets with public IPs to avoid NAT gateway cost. Task security groups have no public ingress and allow API/web ports only from the ALB; worker tasks have no ingress. This is a cost trade-off, not private-subnet isolation. Private-only deployment requires NAT or ECR, Logs, S3, SQS and Secrets Manager VPC endpoints.
 - The optional RDS security group still requires explicit ingress from the ECS task security group before managed database enablement.
 - Validate /health readiness, ALB target health, SQS visibility timeout and runtime permissions against the release image.
-- Add durable event-ID inbox/deduplication and extend visibility for extraction jobs exceeding 120 seconds.
+- Add durable event-ID inbox/deduplication and verify the SQS visibility heartbeat against real long-running extraction jobs.
 - SMTP send followed by SENT-state persistence remains at-least-once; a crash between them can duplicate mail.
 - Run dependency audit, secret scanning, IDOR/authorization tests, upload malware tests and a human-reviewed threat model against the release commit.
 

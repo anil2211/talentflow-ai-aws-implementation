@@ -16,13 +16,13 @@ Set the corresponding `SQS_*_QUEUE_URL` environment variables and provide AWS SD
 - Messages are deleted only after the handler resolves successfully.
 - Malformed envelopes, unexpected event types, and failed handlers are not acknowledged. The configured queue redrive policy controls retry and DLQ routing.
 - Resume scanning/extraction failures also update durable database retry/failure state. The polling fallback can recover work even if a queue event reaches its DLQ.
-- Notification outbox dispatch is retried from the database while an item remains pending. SMTP send followed by a database update is inherently at-least-once: a process crash after SMTP accepts the message but before the SENT update can cause a duplicate email.
-- The consumer requests a 120-second visibility timeout. Long-running extraction may exceed this; production operation needs visibility extension or a larger timeout.
+- Notification outbox dispatch applies a short dispatch lease to avoid flooding SQS with duplicate pending IDs. SMTP failures are persisted with exponential backoff and re-enqueued when due. SMTP send followed by a database update remains inherently at-least-once: a crash after SMTP accepts the message but before the SENT update can cause a duplicate email.
+- The consumer requests a 120-second visibility timeout and extends visibility every 60 seconds while a handler runs. This heartbeat reduces duplicate concurrent extraction, but it must still be verified with real cloud processing durations.
 - Unit tests exercise acknowledgement ordering, poison-message retention, and an idempotent-handler contract. They do not connect to AWS or prove live DLQ redrive behavior.
 
 ## Remaining production gates
 
-- Add durable event-ID inbox/deduplication and visibility extension for long-running jobs.
+- Add durable event-ID inbox/deduplication and verify heartbeat behavior with long-running jobs.
 - Add local integration tests with an SQS-compatible service or a dedicated AWS test account to verify redrive/DLQ behavior. No AWS test resources are created by this repository's CI.
 - Keep the PostgreSQL polling fallback enabled until the queue retry/DLQ path is verified end-to-end.
 

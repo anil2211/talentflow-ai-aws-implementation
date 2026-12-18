@@ -37,7 +37,7 @@ The runtime image currently includes workspace dependencies and Prisma CLI so th
 
 When queue URLs are configured, the scan and extraction workers consume their corresponding SQS event types while retaining PostgreSQL claim/poll processing as a recovery path. The notification worker dispatches due transactional outbox rows to SQS and consumes notification delivery events. Configure `SQS_RESUME_QUEUE_URL`, `SQS_EXTRACTION_QUEUE_URL` and `SQS_NOTIFICATION_QUEUE_URL` with the respective processing queue URLs, plus `AWS_REGION` and task IAM permissions. Leave queue URLs unset for local database-polling mode.
 
-SQS delivery is at-least-once. The consumer deletes messages only after handlers resolve; failed or malformed messages are left for retry and the queue redrive policy. Durable database deduplication by `eventId`, visibility extension for long-running extraction, and live AWS DLQ integration tests remain required before production queue-only operation. The PostgreSQL polling fallback must remain enabled until those controls are completed.
+SQS delivery is at-least-once. The consumer deletes messages only after handlers resolve; failed or malformed messages are left for retry and the queue redrive policy. Durable database deduplication by `eventId` and live AWS DLQ integration tests remain required before production queue-only operation. The consumer extends SQS visibility during long-running handlers. The PostgreSQL polling fallback must remain enabled until those controls are completed.
 
 ## Security and deployment boundaries
 
@@ -61,3 +61,8 @@ docker compose up --build
 Compose starts PostgreSQL, waits for readiness, applies Prisma migrations and seeds sample jobs/admin, then starts API and web. Open http://localhost:5173; API health is http://localhost:3000/health. Stop with docker compose down. Add -v only when intentionally deleting the local database volume.
 
 This local stack does not emulate S3, SQS, SMTP or ClamAV. Resume upload/scanning and notification delivery require those external services and credentials; Compose does not create AWS resources.
+
+
+## ECS task deployment
+
+The Terraform container module defines five Fargate task definitions and five service resources. See [ECS deployment foundation](ecs-deployment.md) for network topology, per-component IAM permissions, required Secrets Manager maps and explicit release gates. All flags remain disabled by default; CI does not apply Terraform or push images.

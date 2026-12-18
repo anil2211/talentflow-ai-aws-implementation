@@ -12,11 +12,11 @@ This document separates repository implementation from live-cloud and machine-sp
 | Extraction producer/consumer | Implemented | Clean scan publishes extraction event; extraction worker consumes with conditional DB claim and polling fallback. |
 | Notification producer/consumer | Implemented | Transactional outbox dispatcher publishes due notification IDs; consumer claims and delivers with SMTP; stale claims are recovered. |
 | Idempotency and DLQ integration | Partially complete | Conditional domain-state claims, duplicate-handler tests, failed-handler and failed-ack retry tests are present. Durable event-ID inbox and live SQS redrive/DLQ integration tests remain. |
-| ECS task definitions | Implemented | Fargate task definitions for API, web and scan/extraction/notification workers. |
-| ECS services | Implemented, gated | API/web services and three worker services; worker desired counts default to zero until dependencies are configured. |
-| ECS networking and ALB | Implemented, gated | Task security group accepts app ports only from ALB; HTTPS listener routes /api/* and /health to API and other paths to web. Fargate uses public subnets/public IPs as a NAT-cost trade-off. |
-| Candidate/recruiter browser E2E | Implemented | Playwright covers candidate registration, failed login, recruiter login and job-opening navigation. |
-| Responsive browser checks | Implemented | Candidate and recruiter layouts checked at 320, 375, 768, 1024, 1440 and 1920 CSS pixels. |
+| ECS task definitions | Implemented | Five Fargate task definitions, per-component execution roles, per-task secrets and runtime IAM roles. |
+| ECS services | Implemented, gated | API/web and three worker services; all service resources remain disabled until explicit enablement and secret/image validation. |
+| ECS networking and ALB | Implemented, gated | Public-subnet Fargate with public IPs, ALB-only API/web ingress, API/web target groups and /api + /health routing. Private-subnet production topology remains a separate cost/security gate. |
+| Candidate/recruiter browser E2E | Implemented | Playwright covers candidate registration/application, failed login, recruiter login and job creation. API responses are mocked; live API authorization tests remain separate. |
+| Responsive browser checks | Implemented in CI | Candidate and recruiter layouts checked at 320, 375, 768, 1024, 1440 and 1920 CSS pixels for horizontal overflow. |
 | Security and failure-path review | Partially complete | API hardening, role-specific task IAM, upload controls, queue retry paths and frontend candidate/recruiter separation reviewed. Human threat model, dependency/secret audit and live authorization/malware tests remain release gates. |
 | Local database/Docker workflow | CI verified; user machine pending | GitHub Actions runs Docker Compose, Postgres migrations/seeding, API health and web HTTP readiness. The Windows developer machine still needs its own run. |
 | Submission documentation | Implemented | README, architecture/deployment, SQS consumer, security and this checklist document the current scope and limitations. |
