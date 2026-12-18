@@ -113,7 +113,7 @@ export default function App() {
   async function createInterview(event: FormEvent) {
     event.preventDefault(); setError(""); setNotice("");
     try {
-      await request("/api/v1/interviews", token, { method: "POST", body: JSON.stringify({ ...interviewForm, durationMins: Number(interviewForm.durationMins), meetingUrl: interviewForm.meetingUrl || undefined }) });
+      await request("/api/v1/interviews", token, { method: "POST", body: JSON.stringify({ ...interviewForm, scheduledAt: new Date(interviewForm.scheduledAt).toISOString(), durationMins: Number(interviewForm.durationMins), meetingUrl: interviewForm.meetingUrl || undefined }) });
       setShowInterviewForm(false); setInterviewForm({ applicationId: "", scheduledAt: "", durationMins: 45, interviewer: "", meetingUrl: "" });
       setNotice("Interview scheduled successfully."); await load();
     } catch (e) { setError(e instanceof Error ? e.message : "Unable to schedule interview"); }
