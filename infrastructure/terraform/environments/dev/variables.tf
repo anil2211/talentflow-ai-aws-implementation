@@ -81,10 +81,10 @@ variable "enable_container_platform" {
   default     = false
 }
 
-variable "container_secret_arns" {
-  description = "Exact Secrets Manager ARNs permitted to the ECS application task role."
-  type        = list(string)
-  default     = []
+variable "container_task_secret_arns" {
+  description = "Exact Secrets Manager ARNs allowed to each ECS task execution role."
+  type = map(list(string))
+  default = {}
 }
 
 variable "enable_ecs_services" {
@@ -92,8 +92,8 @@ variable "enable_ecs_services" {
   type = bool
   default = false
   validation {
-    condition = !var.enable_ecs_services || (var.enable_container_platform && var.enable_public_alb)
-    error_message = "ECS services require both enable_container_platform and enable_public_alb."
+    condition = !var.enable_ecs_services || (var.enable_container_platform && var.enable_public_alb && var.api_image_tag != "bootstrap" && var.web_image_tag != "bootstrap" && alltrue([for component in ["api", "resume_scan", "resume_extraction", "notification"] : contains(keys(lookup(var.container_task_secret_environment, component, {})), "DATABASE_URL") && length(lookup(var.container_task_secret_arns, component, [])) > 0]) && contains(keys(lookup(var.container_task_secret_environment, "api", {})), "JWT_SECRET") && contains(keys(lookup(var.container_task_secret_environment, "notification", {})), "SMTP_HOST") && contains(keys(lookup(var.container_task_secret_environment, "notification", {})), "MAIL_FROM"))
+    error_message = "ECS services require ECS and ALB enabled, non-bootstrap image tags, DATABASE_URL and scoped secret ARNs for each backend task, plus JWT_SECRET, SMTP_HOST and MAIL_FROM secrets."
   }
 }
 variable "api_image_tag" {
@@ -104,9 +104,9 @@ variable "web_image_tag" {
   type = string
   default = "bootstrap"
 }
-variable "container_secret_environment" {
-  description = "Map task environment variable names to Secrets Manager ARN selectors."
-  type = map(string)
+variable "container_task_secret_environment" {
+  description = "Secrets Manager environment selectors, separately scoped by api, resume_scan, resume_extraction and notification task."
+  type = map(map(string))
   default = {}
 }
 

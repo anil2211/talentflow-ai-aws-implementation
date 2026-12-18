@@ -11,7 +11,7 @@ output "web_repository_url" {
 }
 
 output "task_execution_role_arn" {
-  value = aws_iam_role.execution.arn
+  value = aws_iam_role.execution["api"].arn
 }
 
 output "application_task_role_arn" {
@@ -41,4 +41,8 @@ output "web_service_name" {
 }
 output "worker_service_names" {
   value = { for key, service in aws_ecs_service.worker : key => service.name }
+}
+
+output "task_execution_role_arns" {
+  value = { for key, role in aws_iam_role.execution : key => role.arn }
 }

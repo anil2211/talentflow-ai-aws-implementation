@@ -76,54 +76,90 @@ resource "aws_ecs_cluster" "this" {
   tags = var.tags
 }
 
-resource "aws_iam_role" "execution" {
-  name               = "${var.name}-ecs-execution"
-  assume_role_policy = data.aws_iam_policy_document.ecs_task_assume_role.json
-  tags               = var.tags
-}
-
-resource "aws_iam_role_policy_attachment" "execution_managed" {
-  role       = aws_iam_role.execution.name
-  policy_arn = "arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy"
-}
-
 
 locals {
   task_role_permissions = {
     api = [
-      { actions = ["s3:PutObject", "s3:GetObject"], resources = ["${var.resume_bucket_arn}/*"] },
-      { actions = ["sqs:SendMessage", "sqs:GetQueueAttributes"], resources = [var.queue_arns[0]] }
+      { actions = ["s3:PutObject", "s3:GetObject"], resources = ["${var.resume_bucket_arn}/resumes/quarantine/*"] },
+      { actions = ["sqs:SendMessage"], resources = [var.queue_arns[0]] }
     ]
     resume_scan = [
-      { actions = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"], resources = ["${var.resume_bucket_arn}/*"] },
+      { actions = ["s3:GetObject", "s3:DeleteObject"], resources = ["${var.resume_bucket_arn}/resumes/quarantine/*"] },
+      { actions = ["s3:PutObject"], resources = ["${var.resume_bucket_arn}/resumes/clean/*"] },
       { actions = ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:ChangeMessageVisibility", "sqs:GetQueueAttributes"], resources = [var.queue_arns[0]] },
       { actions = ["sqs:SendMessage", "sqs:GetQueueAttributes"], resources = [var.queue_arns[1]] }
     ]
     resume_extraction = [
-      { actions = ["s3:GetObject"], resources = ["${var.resume_bucket_arn}/*"] },
+      { actions = ["s3:GetObject"], resources = ["${var.resume_bucket_arn}/resumes/clean/*"] },
       { actions = ["sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:ChangeMessageVisibility", "sqs:GetQueueAttributes"], resources = [var.queue_arns[1]] }
     ]
     notification = [
       { actions = ["sqs:SendMessage", "sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:ChangeMessageVisibility", "sqs:GetQueueAttributes"], resources = [var.queue_arns[2]] }
     ]
   }
-  common_environment = [
+  base_environment = [
     { name = "NODE_ENV", value = "production" },
-    { name = "AWS_REGION", value = var.aws_region },
+    { name = "AWS_REGION", value = var.aws_region }
+  ]
+  api_environment = concat(local.base_environment, [
     { name = "S3_RESUME_BUCKET", value = var.resume_bucket_name },
     { name = "WEB_ORIGIN", value = var.web_origin },
-    { name = "CLAMAV_HOST", value = var.clamav_host },
-    { name = "CLAMAV_PORT", value = tostring(var.clamav_port) },
-    { name = "SQS_RESUME_QUEUE_URL", value = var.queue_urls["SQS_RESUME_QUEUE_URL"] },
-    { name = "SQS_EXTRACTION_QUEUE_URL", value = var.queue_urls["SQS_EXTRACTION_QUEUE_URL"] },
-    { name = "SQS_NOTIFICATION_QUEUE_URL", value = var.queue_urls["SQS_NOTIFICATION_QUEUE_URL"] }
-  ]
-  secret_environment = [for name, value_from in var.secret_environment : { name = name, valueFrom = value_from }]
+    { name = "SQS_RESUME_QUEUE_URL", value = var.queue_urls["SQS_RESUME_QUEUE_URL"] }
+  ])
+  worker_environment = {
+    resume_scan = concat(local.base_environment, [
+      { name = "S3_RESUME_BUCKET", value = var.resume_bucket_name },
+      { name = "CLAMAV_HOST", value = var.clamav_host },
+      { name = "CLAMAV_PORT", value = tostring(var.clamav_port) },
+      { name = "SQS_RESUME_QUEUE_URL", value = var.queue_urls["SQS_RESUME_QUEUE_URL"] },
+      { name = "SQS_EXTRACTION_QUEUE_URL", value = var.queue_urls["SQS_EXTRACTION_QUEUE_URL"] }
+    ])
+    resume_extraction = concat(local.base_environment, [
+      { name = "S3_RESUME_BUCKET", value = var.resume_bucket_name },
+      { name = "SQS_EXTRACTION_QUEUE_URL", value = var.queue_urls["SQS_EXTRACTION_QUEUE_URL"] }
+    ])
+    notification = concat(local.base_environment, [
+      { name = "SQS_NOTIFICATION_QUEUE_URL", value = var.queue_urls["SQS_NOTIFICATION_QUEUE_URL"] }
+    ])
+  }
+  execution_components = toset(concat(keys(local.task_role_permissions), ["web"]))
+  secret_environment = {
+    for component in local.execution_components : component => [
+      for name, value_from in lookup(var.task_secret_environment, component, {}) : { name = name, valueFrom = value_from }
+    ]
+  }
   worker_specs = {
     resume_scan = { command = ["node", "apps/api/dist/workers/resume-scan-worker.js"], cpu = 512, memory = 1024 }
-    resume_extraction = { command = ["node", "apps/api/dist/workers/resume-extraction-worker.js"], cpu = 512, memory = 1024 }
+    resume_extraction = { command = ["node", "apps/api/dist/workers/resume-extraction-worker.js"], cpu = 1024, memory = 2048 }
     notification = { command = ["node", "apps/api/dist/workers/notification-worker.js"], cpu = 256, memory = 512 }
   }
+}
+resource "aws_iam_role" "execution" {
+  for_each = local.execution_components
+  name = "${var.name}-${each.key}-execution"
+  assume_role_policy = data.aws_iam_policy_document.ecs_task_assume_role.json
+  tags = merge(var.tags, { Component = each.key })
+}
+resource "aws_iam_role_policy_attachment" "execution_managed" {
+  for_each = local.execution_components
+  role = aws_iam_role.execution[each.key].name
+  policy_arn = "arn:aws:iam::aws:policy/service-role/AmazonECSTaskExecutionRolePolicy"
+}
+resource "aws_iam_role_policy" "execution_secrets" {
+  for_each = {
+    for component in local.execution_components : component => lookup(var.task_secret_arns, component, [])
+    if length(lookup(var.task_secret_arns, component, [])) > 0
+  }
+  name = "${var.name}-${each.key}-execution-secrets"
+  role = aws_iam_role.execution[each.key].id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect = "Allow"
+      Action = ["secretsmanager:GetSecretValue"]
+      Resource = each.value
+    }]
+  })
 }
 resource "aws_iam_role" "task" {
   for_each = local.task_role_permissions
@@ -141,19 +177,6 @@ resource "aws_iam_role_policy" "task" {
       Effect = "Allow"
       Action = permission.actions
       Resource = permission.resources
-    }]
-  })
-}
-resource "aws_iam_role_policy" "execution_secrets" {
-  count = length(var.secret_arns) > 0 ? 1 : 0
-  name = "${var.name}-execution-secrets"
-  role = aws_iam_role.execution.id
-  policy = jsonencode({
-    Version = "2012-10-17"
-    Statement = [{
-      Effect = "Allow"
-      Action = ["secretsmanager:GetSecretValue"]
-      Resource = var.secret_arns
     }]
   })
 }
@@ -211,15 +234,15 @@ resource "aws_ecs_task_definition" "api" {
   network_mode = "awsvpc"
   cpu = "512"
   memory = "1024"
-  execution_role_arn = aws_iam_role.execution.arn
+  execution_role_arn = aws_iam_role.execution["api"].arn
   task_role_arn = aws_iam_role.task["api"].arn
   container_definitions = jsonencode([{
     name = "api"
     image = "${aws_ecr_repository.api.repository_url}:${var.api_image_tag}"
     essential = true
     portMappings = [{ containerPort = 3000, hostPort = 3000, protocol = "tcp" }]
-    environment = local.common_environment
-    secrets = local.secret_environment
+    environment = local.api_environment
+    secrets = local.secret_environment["api"]
     healthCheck = {
       command = ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""]
       interval = 30
@@ -244,12 +267,19 @@ resource "aws_ecs_task_definition" "web" {
   network_mode = "awsvpc"
   cpu = "256"
   memory = "512"
-  execution_role_arn = aws_iam_role.execution.arn
+  execution_role_arn = aws_iam_role.execution["web"].arn
   container_definitions = jsonencode([{
     name = "web"
     image = "${aws_ecr_repository.web.repository_url}:${var.web_image_tag}"
     essential = true
     portMappings = [{ containerPort = 8080, hostPort = 8080, protocol = "tcp" }]
+    healthCheck = {
+      command = ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/ || exit 1"]
+      interval = 30
+      timeout = 5
+      retries = 3
+      startPeriod = 10
+    }
     logConfiguration = {
       logDriver = "awslogs"
       options = {
@@ -268,15 +298,15 @@ resource "aws_ecs_task_definition" "worker" {
   network_mode = "awsvpc"
   cpu = tostring(each.value.cpu)
   memory = tostring(each.value.memory)
-  execution_role_arn = aws_iam_role.execution.arn
+  execution_role_arn = aws_iam_role.execution[each.key].arn
   task_role_arn = aws_iam_role.task[each.key].arn
   container_definitions = jsonencode([{
     name = each.key
     image = "${aws_ecr_repository.api.repository_url}:${var.api_image_tag}"
     essential = true
     command = each.value.command
-    environment = local.common_environment
-    secrets = local.secret_environment
+    environment = local.worker_environment[each.key]
+    secrets = local.secret_environment[each.key]
     logConfiguration = {
       logDriver = "awslogs"
       options = {
@@ -294,6 +324,7 @@ resource "aws_ecs_service" "api" {
   cluster = aws_ecs_cluster.this.id
   task_definition = aws_ecs_task_definition.api.arn
   desired_count = var.api_desired_count
+  enable_execute_command = false
   launch_type = "FARGATE"
   platform_version = "LATEST"
   health_check_grace_period_seconds = 120
@@ -319,6 +350,7 @@ resource "aws_ecs_service" "web" {
   cluster = aws_ecs_cluster.this.id
   task_definition = aws_ecs_task_definition.web.arn
   desired_count = var.web_desired_count
+  enable_execute_command = false
   launch_type = "FARGATE"
   platform_version = "LATEST"
   deployment_circuit_breaker {
@@ -343,6 +375,7 @@ resource "aws_ecs_service" "worker" {
   cluster = aws_ecs_cluster.this.id
   task_definition = aws_ecs_task_definition.worker[each.key].arn
   desired_count = lookup(var.worker_desired_counts, each.key, 1)
+  enable_execute_command = false
   launch_type = "FARGATE"
   platform_version = "LATEST"
   deployment_circuit_breaker {

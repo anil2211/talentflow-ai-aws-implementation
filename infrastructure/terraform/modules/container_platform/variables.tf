@@ -15,12 +15,6 @@ variable "queue_arns" {
   }
 }
 
-variable "secret_arns" {
-  description = "Exact Secrets Manager ARNs the ECS task role may read. Keep empty until secret resources are configured."
-  type        = list(string)
-  default     = []
-}
-
 variable "retained_release_images" {
   description = "Number of version-tagged ECR images to retain per repository."
   type        = number
@@ -44,6 +38,10 @@ variable "vpc_id" {
 }
 variable "service_subnet_ids" {
   type = list(string)
+  validation {
+    condition = length(var.service_subnet_ids) >= 2
+    error_message = "Fargate services require subnets in at least two Availability Zones."
+  }
 }
 variable "assign_public_ip" {
   type = bool
@@ -71,9 +69,18 @@ variable "queue_urls" {
     error_message = "Provide all three SQS processing queue URLs."
   }
 }
-variable "secret_environment" {
-  description = "Map container environment variable names to Secrets Manager ARN selectors."
-  type = map(string)
+variable "task_secret_arns" {
+  description = "Secrets Manager ARNs permitted to each task execution role, keyed by component."
+  type = map(list(string))
+  default = {}
+  validation {
+    condition = alltrue(flatten([for arns in values(var.task_secret_arns) : [for arn in arns : can(regex("^arn:aws(-[a-z]+)?:secretsmanager:", arn))]]))
+    error_message = "Every task secret must be a valid Secrets Manager ARN."
+  }
+}
+variable "task_secret_environment" {
+  description = "Secrets Manager valueFrom selectors, scoped per task component."
+  type = map(map(string))
   default = {}
 }
 variable "web_origin" {
@@ -102,7 +109,7 @@ variable "web_desired_count" {
 }
 variable "worker_desired_counts" {
   type = map(number)
-  default = { resume_scan = 0, resume_extraction = 0, notification = 0 }
+  default = { resume_scan = 1, resume_extraction = 1, notification = 1 }
 }
 variable "log_retention_days" {
   type = number
