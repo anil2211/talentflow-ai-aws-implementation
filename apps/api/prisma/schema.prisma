@@ -181,6 +181,7 @@ model EmailNotification {
   text       String             @db.Text
   status     NotificationStatus @default(PENDING)
   attempts   Int                @default(0)
+  processingStartedAt DateTime? @map("processing_started_at")
   lastError  String?            @map("last_error")
   createdAt  DateTime           @default(now()) @map("created_at")
   sentAt     DateTime?          @map("sent_at")
