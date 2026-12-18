@@ -1,7 +1,7 @@
 # Security and release gate review
 
 ## Controls present
-- API uses Helmet, an explicit CORS allow-list, JSON body-size limits, API rate limiting, Zod validation, bcrypt password hashing and JWT role authorization.
+- API uses Helmet, an explicit CORS allow-list, JSON body-size limits, general and stricter authentication rate limits, Zod validation, bcrypt password hashing and HS256 JWTs with pinned algorithm, issuer, audience and expiry. Production trusts one reverse-proxy hop for correct client-IP rate limiting behind the ALB.
 - Candidate data handlers apply candidate ownership filters; recruiter/admin routes use role guards.
 - Resume uploads are limited by declared MIME type and size, stored in a private bucket, signature-validated and scanned before promotion to the clean prefix.
 - SQS queues use encryption and DLQ redrive. Consumers acknowledge only after handlers complete.
