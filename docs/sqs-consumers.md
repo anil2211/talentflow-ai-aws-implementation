@@ -1,20 +1,36 @@
 # SQS consumer contract
 
-The shared runtime in `apps/api/src/services/queue-consumer.ts` provides long polling, envelope validation, event-type isolation, delete-after-success acknowledgement, and leave-for-redrive behavior when a message is malformed or its handler fails.
+The shared runtime in `apps/api/src/services/queue-consumer.ts` provides long polling, event-envelope validation, event-type isolation, delete-after-success acknowledgement, and leave-for-redrive behavior when a message is malformed or its handler fails.
 
-## Delivery semantics
-- Standard SQS queues are at-least-once; domain handlers must be idempotent.
+## Connected event flows
+
+- `resume.scan.requested`: API upload confirmation publishes the resume ID. The scan worker consumes the event and atomically claims a pending resume before scanning it.
+- `resume.extraction.requested`: after a clean scan, the scan worker publishes the resume ID. The extraction worker consumes the event and atomically claims an available resume before parsing it.
+- `notification.delivery.requested`: the notification worker dispatches due transactional outbox rows to SQS, then consumes the notification ID and atomically claims the pending outbox row before SMTP delivery.
+
+Set the corresponding `SQS_*_QUEUE_URL` environment variables and provide AWS SDK default credential-chain permissions to enable each consumer. If a resume queue URL is absent, its worker continues using the PostgreSQL polling path. Notification delivery uses PostgreSQL polling when `SQS_NOTIFICATION_QUEUE_URL` is absent. Resume workers retain the database polling loop as a recovery/fallback path even when SQS is enabled.
+
+## Delivery and failure semantics
+
+- Standard SQS queues provide at-least-once delivery. Duplicate events are guarded by conditional database state transitions on each aggregate (resume status/attempt state and notification status/attempt state).
 - Messages are deleted only after the handler resolves successfully.
-- Malformed messages, unexpected event types, and failed handlers are not acknowledged; the configured redrive policy controls retry and DLQ routing.
-- The consumer requests a 120-second visibility timeout. Longer work requires visibility extension or a larger queue setting.
-- Unit tests exercise the idempotent-handler contract, not durable database-level event deduplication.
+- Malformed envelopes, unexpected event types, and failed handlers are not acknowledged. The configured queue redrive policy controls retry and DLQ routing.
+- Resume scanning/extraction failures also update durable database retry/failure state. The polling fallback can recover work even if a queue event reaches its DLQ.
+- Notification outbox dispatch is retried from the database while an item remains pending. SMTP send followed by a database update is inherently at-least-once: a process crash after SMTP accepts the message but before the SENT update can cause a duplicate email.
+- The consumer requests a 120-second visibility timeout. Long-running extraction may exceed this; production operation needs visibility extension or a larger timeout.
+- Unit tests exercise acknowledgement ordering, poison-message retention, and an idempotent-handler contract. They do not connect to AWS or prove live DLQ redrive behavior.
 
-## Integration boundary
-This is reusable consumer infrastructure, not proof that domain workers are SQS-driven. Resume scan, resume extraction, and notification entrypoints still use PostgreSQL polling as their processing/recovery path. Each needs an aggregate-ID handler with an atomic database claim before queue consumption can replace polling. Notification outbox rows also need durable dispatch of notification IDs.
+## Remaining production gates
+
+- Add durable event-ID inbox/deduplication and visibility extension for long-running jobs.
+- Add local integration tests with an SQS-compatible service or a dedicated AWS test account to verify redrive/DLQ behavior. No AWS test resources are created by this repository's CI.
+- Keep the PostgreSQL polling fallback enabled until the queue retry/DLQ path is verified end-to-end.
 
 ## Local checks
+
 ```powershell
 pnpm --filter @talentflow/api test
 pnpm --filter @talentflow/api typecheck
 ```
+
 These tests do not contact AWS or create AWS resources.
