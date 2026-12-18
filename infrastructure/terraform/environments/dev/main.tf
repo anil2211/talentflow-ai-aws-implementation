@@ -13,3 +13,9 @@ module "storage" {
   noncurrent_version_expiration_days = var.resume_version_retention_days
   allowed_origins                    = var.web_origins
 }
+
+module "messaging" {
+  source = "../../modules/messaging"
+  name   = "${var.project_name}-${var.environment}"
+  tags   = var.tags
+}
