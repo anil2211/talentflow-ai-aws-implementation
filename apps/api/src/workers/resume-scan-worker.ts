@@ -2,6 +2,7 @@ import "dotenv/config";
 import { CopyObjectCommand, DeleteObjectCommand, GetObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { PrismaClient } from "@prisma/client";
 import net from "node:net";
+import { parseClamAVResponse, validateResumeFileSignature } from "../services/resume-security.js";
 
 const prisma = new PrismaClient();
 const bucket = process.env.S3_RESUME_BUCKET;
@@ -41,9 +42,12 @@ export async function scanBufferWithClamAV(buffer: Buffer): Promise<{ clean: boo
       response.push(Buffer.from(chunk));
       const text = Buffer.concat(response).toString("utf8");
       if (!text.includes("\0") && !text.includes("\n")) return;
-      if (text.includes(" FOUND")) finish(undefined, { clean: false, signature: text.replace(/\0|\n/g, "").trim() });
-      else if (text.includes(" OK")) finish(undefined, { clean: true });
-      else finish(new Error(`Unexpected ClamAV response: ${text.slice(0, 300)}`));
+      try {
+        const parsed = parseClamAVResponse(text);
+        finish(undefined, parsed);
+      } catch (error) {
+        finish(error instanceof Error ? error : new Error("Invalid ClamAV response."));
+      }
     });
     socket.on("connect", () => {
       void (async () => {
@@ -75,6 +79,7 @@ async function processResume(resume: { id: string; candidateId: string; storageK
   if (!object.Body) throw new Error("Resume object has an empty body.");
   const bytes = Buffer.from(await object.Body.transformToByteArray());
   if (bytes.length !== resume.sizeBytes) throw new Error("Stored resume size does not match the database record.");
+  validateResumeFileSignature(bytes, resume.mimeType);
   const result = await scanBufferWithClamAV(bytes);
 
   if (!result.clean) {
