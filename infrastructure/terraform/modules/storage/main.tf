@@ -12,6 +12,18 @@ resource "aws_s3_bucket_public_access_block" "resumes" {
   restrict_public_buckets = true
 }
 
+resource "aws_s3_bucket_cors_configuration" "resumes" {
+  bucket = aws_s3_bucket.resumes.id
+
+  cors_rule {
+    allowed_methods = ["PUT", "HEAD"]
+    allowed_origins = var.allowed_origins
+    allowed_headers = ["*"]
+    expose_headers  = ["ETag"]
+    max_age_seconds = 300
+  }
+}
+
 resource "aws_s3_bucket_versioning" "resumes" {
   bucket = aws_s3_bucket.resumes.id
 
@@ -41,6 +53,19 @@ resource "aws_s3_bucket_lifecycle_configuration" "resumes" {
 
     abort_incomplete_multipart_upload {
       days_after_initiation = 7
+    }
+  }
+
+  rule {
+    id     = "expire-quarantined-resumes"
+    status = "Enabled"
+
+    filter {
+      prefix = "resumes/quarantine/"
+    }
+
+    expiration {
+      days = 1
     }
   }
 
