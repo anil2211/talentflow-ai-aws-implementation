@@ -53,7 +53,7 @@ Wait for the ClamAV signature database to initialize, then run:
 pnpm --filter @talentflow/api worker:resume-scan
 ```
 
-The worker claims pending resumes, verifies the PDF/DOCX file signature, scans using ClamAV INSTREAM, releases clean files into the `resumes/clean/` prefix, and deletes infected or malformed quarantine objects. Transient scanner failures are retried; after the configured attempt limit the record becomes `SCAN_FAILED` for operator review. Never expose `resumes/quarantine/` objects to users or recruiters.
+The worker claims pending resumes, verifies the PDF/DOCX file signature, scans using ClamAV INSTREAM, releases clean files into the `resumes/clean/` prefix, and deletes infected or malformed quarantine objects. Transient scanner failures are retried; after the configured attempt limit the record becomes `SCAN_FAILED` for operator review. Never expose `resumes/quarantine/` objects to users or recruiters.\n\nAfter a clean scan, run the extraction worker:\n\n```bash\npnpm --filter @talentflow/api worker:resume-extract\n```\n\nIt parses up to 20 PDF pages or DOCX text, extracts email/phone and a controlled skills catalogue, validates every extracted item against the parsed source text, and stores structured evidence only. Scanned-image OCR is not enabled; non-text PDFs will show extraction failure rather than fabricated data.
 
 ## Email notification worker\n\nConfigure the SMTP variables in `.env.example`, then run:\n\n```bash\npnpm --filter @talentflow/api worker:notifications\n```\n\nApplication submission, application status changes and interview scheduling are recorded in a transactional outbox. The worker retries transient SMTP failures and marks exhausted notifications as `FAILED`. Without SMTP configuration, the outbox is retained but messages are not delivered.\n\n## Ollama screening narrative
 
@@ -73,6 +73,6 @@ terraform -chdir=infrastructure/terraform/environments/dev validate
 ## Current limitations
 
 - Resume text extraction from PDF/DOCX is not yet implemented; screening currently uses candidate-declared skills.
-- Resume extraction from PDF/DOCX remains pending; candidate-facing interview details and the SMTP outbox are implemented, but require valid SMTP configuration for delivery.
+- Candidate-facing interview details and the SMTP outbox are implemented; actual email delivery requires valid SMTP configuration.
 - AWS hosting, RDS, ALB, queues and monitoring modules are still pending; no infrastructure has been applied.
 - CI verifies code and Terraform configuration, not AWS deployment, live S3 uploads, ClamAV malware signatures or an actual Ollama server.
