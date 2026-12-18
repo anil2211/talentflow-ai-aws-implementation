@@ -43,11 +43,6 @@ const jobCreateSchema = z.object({
 });
 const applicationSchema = z.object({
   jobId: z.string().uuid(),
-  fullName: z.string().trim().min(2).max(120),
-  email: z.string().trim().email().max(254).transform((value) => value.toLowerCase()),
-  phone: z.string().trim().max(30).optional(),
-  location: z.string().trim().max(120).optional(),
-  skills: z.array(z.string().trim().min(1).max(60)).max(50).default([]),
   coverLetter: z.string().trim().max(10_000).optional()
 });
 const registerSchema = z.object({ name: z.string().trim().min(2).max(120), email: z.string().trim().email().max(254).transform((value) => value.toLowerCase()), password: z.string().min(12).max(128) });
@@ -198,23 +193,27 @@ app.post("/api/v1/jobs", requireAuth, requireRole("ADMIN", "RECRUITER"), async (
   } catch (error) { return next(error); }
 });
 
-app.post("/api/v1/applications", async (req, res, next) => {
+app.post("/api/v1/applications", requireAuth, requireRole("CANDIDATE"), async (req, res, next) => {
   const parsed = applicationSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "Invalid application", details: parsed.error.flatten() });
   try {
-    const job = await prisma.job.findFirst({ where: { id: parsed.data.jobId, status: "OPEN" }, select: { id: true } });
+    const auth = (req as AuthenticatedRequest).auth!;
+    const [candidate, job] = await Promise.all([
+      prisma.candidate.findUnique({ where: { userId: auth.userId }, select: { id: true } }),
+      prisma.job.findFirst({ where: { id: parsed.data.jobId, status: "OPEN" }, select: { id: true } })
+    ]);
+    if (!candidate) return res.status(404).json({ error: "Candidate profile not found" });
     if (!job) return res.status(404).json({ error: "Open job not found" });
-    const { jobId, fullName, email, phone, location, skills, coverLetter } = parsed.data;
     const application = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
-      const candidate = await tx.candidate.upsert({
-        where: { email },
-        create: { fullName, email, phone, location, skills },
-        update: { fullName, phone, location, skills }
-      });
-      return tx.application.create({
-        data: { jobId, candidateId: candidate.id, coverLetter },
+      const created = await tx.application.create({
+        data: { jobId: job.id, candidateId: candidate.id, coverLetter: parsed.data.coverLetter },
         include: { candidate: { select: { id: true, fullName: true, email: true } }, job: { select: { id: true, title: true } } }
       });
+      await tx.auditLog.create({ data: {
+        userId: auth.userId, action: "APPLICATION_SUBMITTED", entityType: "APPLICATION",
+        entityId: created.id, metadata: { jobId: job.id }
+      } });
+      return created;
     });
     return res.status(201).json({ data: application });
   } catch (error) {
@@ -252,7 +251,7 @@ app.post("/api/v1/resumes/confirm", requireAuth, requireRole("CANDIDATE"), async
     if (!candidate) return res.status(404).json({ error: "Candidate profile not found" });
     if (!parsed.data.storageKey.startsWith(`resumes/quarantine/${candidate.id}/`)) return res.status(403).json({ error: "Resume storage key does not belong to this candidate" });
     const object = await s3.send(new HeadObjectCommand({ Bucket: resumeBucket, Key: parsed.data.storageKey }));
-    if (object.ContentLength !== parsed.data.sizeBytes || object.ContentType !== parsed.data.mimeType) return res.status(400).json({ error: "Uploaded object metadata does not match the submitted file details" });
+    if (object.ContentLength !== parsed.data.sizeBytes || object.ContentType !== parsed.data.mimeType || object.Metadata?.candidateid !== candidate.id) return res.status(400).json({ error: "Uploaded object metadata does not match the submitted file details" });
     const resume = await prisma.resume.create({ data: { candidateId: candidate.id, storageKey: parsed.data.storageKey, originalName: parsed.data.fileName, mimeType: parsed.data.mimeType, sizeBytes: parsed.data.sizeBytes, status: "PENDING_SCAN" } });
     return res.status(201).json({ data: resume, message: "Resume received and held for security scanning." });
   } catch (error) {
