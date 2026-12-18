@@ -4,10 +4,6 @@ variable "subnet_ids" { type = list(string) }
 variable "allowed_security_group_ids" { type = list(string) }
 variable "database_name" { type = string }
 variable "username" { type = string }
-variable "password" {
-  type      = string
-  sensitive = true
-}
 variable "instance_class" {
   type    = string
   default = "db.t4g.micro"
@@ -67,7 +63,7 @@ resource "aws_db_instance" "this" {
   storage_encrypted           = true
   db_name                     = var.database_name
   username                    = var.username
-  password                    = var.password
+  manage_master_user_password = true
   port                        = 5432
   db_subnet_group_name        = aws_db_subnet_group.this.name
   vpc_security_group_ids      = [aws_security_group.database.id]
@@ -86,3 +82,4 @@ resource "aws_db_instance" "this" {
 output "endpoint" { value = aws_db_instance.this.address }
 output "port" { value = aws_db_instance.this.port }
 output "security_group_id" { value = aws_security_group.database.id }
+output "master_user_secret_arn" { value = aws_db_instance.this.master_user_secret[0].secret_arn }
