@@ -3,8 +3,8 @@
 FROM node:22-bookworm-slim AS build
 WORKDIR /workspace
 
-RUN apt-get update \\
-  && apt-get install -y --no-install-recommends ca-certificates openssl \\
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends ca-certificates openssl \
   && rm -rf /var/lib/apt/lists/*
 
 RUN corepack enable && corepack prepare pnpm@9.15.0 --activate
