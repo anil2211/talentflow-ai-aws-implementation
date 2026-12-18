@@ -1,41 +1,173 @@
 import "dotenv/config";
 import cors from "cors";
-import express from "express";
+import express, { type ErrorRequestHandler } from "express";
 import helmet from "helmet";
+import rateLimit from "express-rate-limit";
+import { Prisma, PrismaClient } from "@prisma/client";
 import { z } from "zod";
 
 const app = express();
+const prisma = new PrismaClient();
 const port = Number(process.env.PORT ?? 3000);
-const allowedOrigin = process.env.WEB_ORIGIN ?? "http://localhost:5173";
+const allowedOrigins = (process.env.WEB_ORIGIN ?? "http://localhost:5173")
+  .split(",").map((origin) => origin.trim()).filter(Boolean);
 
+app.disable("x-powered-by");
 app.use(helmet());
-app.use(cors({ origin: allowedOrigin }));
+app.use(cors({ origin: (origin, callback) => {
+  if (!origin || allowedOrigins.includes(origin)) return callback(null, true);
+  return callback(new Error("Origin is not allowed by CORS"));
+} }));
 app.use(express.json({ limit: "1mb" }));
+app.use("/api", rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: "draft-7", legacyHeaders: false }));
 
-const jobs = [
-  { id: "job-001", title: "AWS Cloud Engineer", department: "Engineering", location: "Indore / Remote", status: "OPEN", applicants: 0 },
-  { id: "job-002", title: "Frontend Developer", department: "Product", location: "Remote", status: "OPEN", applicants: 0 }
-];
-
-app.get("/health", (_req, res) => res.json({ status: "ok", service: "talentflow-api", timestamp: new Date().toISOString() }));
-
-app.get("/api/v1/jobs", (_req, res) => res.json({ data: jobs }));
-
+const jobCreateSchema = z.object({
+  title: z.string().trim().min(3).max(120),
+  department: z.string().trim().min(2).max(80),
+  location: z.string().trim().min(2).max(120),
+  employment: z.enum(["FULL_TIME", "PART_TIME", "CONTRACT", "INTERNSHIP"]).default("FULL_TIME"),
+  description: z.string().trim().min(20).max(20_000),
+  requirements: z.array(z.string().trim().min(1).max(120)).max(30).default([]),
+  status: z.enum(["DRAFT", "OPEN", "PAUSED", "CLOSED"]).default("DRAFT")
+});
 const applicationSchema = z.object({
-  jobId: z.string().min(1),
+  jobId: z.string().uuid(),
   fullName: z.string().trim().min(2).max(120),
-  email: z.string().email(),
-  skills: z.array(z.string().trim().min(1).max(60)).max(50).default([])
+  email: z.string().trim().email().max(254).transform((value) => value.toLowerCase()),
+  phone: z.string().trim().max(30).optional(),
+  location: z.string().trim().max(120).optional(),
+  skills: z.array(z.string().trim().min(1).max(60)).max(50).default([]),
+  coverLetter: z.string().trim().max(10_000).optional()
+});
+const interviewSchema = z.object({
+  applicationId: z.string().uuid(),
+  scheduledAt: z.coerce.date(),
+  durationMins: z.number().int().min(15).max(240).default(45),
+  interviewer: z.string().trim().min(2).max(120),
+  meetingUrl: z.string().url().optional()
 });
 
-app.post("/api/v1/applications", (req, res) => {
+app.get("/health", async (_req, res) => {
+  let database = "disconnected";
+  try { await prisma.$queryRaw`SELECT 1`; database = "connected"; } catch { /* readiness is reported below */ }
+  res.status(database === "connected" ? 200 : 503).json({
+    status: database === "connected" ? "ok" : "degraded",
+    service: "talentflow-api",
+    database,
+    timestamp: new Date().toISOString()
+  });
+});
+
+app.get("/api/v1/jobs", async (req, res, next) => {
+  try {
+    const status = req.query.status ? z.enum(["DRAFT", "OPEN", "PAUSED", "CLOSED"]).safeParse(req.query.status) : null;
+    if (status && !status.success) return res.status(400).json({ error: "Invalid job status filter" });
+    const jobs = await prisma.job.findMany({
+      where: status?.success ? { status: status.data } : { status: "OPEN" },
+      include: { _count: { select: { applications: true } } },
+      orderBy: { createdAt: "desc" }
+    });
+    return res.json({ data: jobs.map(({ _count, ...job }) => ({ ...job, applicants: _count.applications })) });
+  } catch (error) { return next(error); }
+});
+
+app.post("/api/v1/jobs", async (req, res, next) => {
+  const parsed = jobCreateSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: "Invalid job details", details: parsed.error.flatten() });
+  try {
+    const job = await prisma.job.create({ data: parsed.data });
+    return res.status(201).json({ data: job });
+  } catch (error) { return next(error); }
+});
+
+app.post("/api/v1/applications", async (req, res, next) => {
   const parsed = applicationSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "Invalid application", details: parsed.error.flatten() });
-  if (!jobs.some((job) => job.id === parsed.data.jobId)) return res.status(404).json({ error: "Job not found" });
-  // Initial demo endpoint: persistence is added with the database phase.
-  return res.status(201).json({ data: { id: crypto.randomUUID(), ...parsed.data, status: "RECEIVED" } });
+  try {
+    const job = await prisma.job.findFirst({ where: { id: parsed.data.jobId, status: "OPEN" }, select: { id: true } });
+    if (!job) return res.status(404).json({ error: "Open job not found" });
+    const { jobId, fullName, email, phone, location, skills, coverLetter } = parsed.data;
+    const application = await prisma.$transaction(async (tx) => {
+      const candidate = await tx.candidate.upsert({
+        where: { email },
+        create: { fullName, email, phone, location, skills },
+        update: { fullName, phone, location, skills }
+      });
+      return tx.application.create({
+        data: { jobId, candidateId: candidate.id, coverLetter },
+        include: { candidate: { select: { id: true, fullName: true, email: true } }, job: { select: { id: true, title: true } } }
+      });
+    });
+    return res.status(201).json({ data: application });
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      return res.status(409).json({ error: "You have already applied for this position" });
+    }
+    return next(error);
+  }
 });
 
-app.use((_req, res) => res.status(404).json({ error: "Not found" }));
+app.get("/api/v1/candidates", async (req, res, next) => {
+  try {
+    const page = Math.max(1, Number(req.query.page) || 1);
+    const pageSize = Math.min(50, Math.max(1, Number(req.query.pageSize) || 20));
+    const [data, total] = await prisma.$transaction([
+      prisma.candidate.findMany({ skip: (page - 1) * pageSize, take: pageSize, orderBy: { createdAt: "desc" }, include: { _count: { select: { applications: true } } } }),
+      prisma.candidate.count()
+    ]);
+    return res.json({ data, pagination: { page, pageSize, total, pages: Math.ceil(total / pageSize) } });
+  } catch (error) { return next(error); }
+});
 
-app.listen(port, () => console.log(`TalentFlow API listening on http://localhost:${port}`));
+app.get("/api/v1/interviews", async (req, res, next) => {
+  try {
+    const interviews = await prisma.interview.findMany({
+      where: { status: "SCHEDULED", scheduledAt: { gte: new Date() } },
+      include: { application: { include: { candidate: { select: { fullName: true, email: true } }, job: { select: { title: true } } } } },
+      orderBy: { scheduledAt: "asc" }, take: 50
+    });
+    return res.json({ data: interviews });
+  } catch (error) { return next(error); }
+});
+
+app.post("/api/v1/interviews", async (req, res, next) => {
+  const parsed = interviewSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: "Invalid interview details", details: parsed.error.flatten() });
+  if (parsed.data.scheduledAt <= new Date()) return res.status(400).json({ error: "Interview must be scheduled in the future" });
+  try {
+    const interview = await prisma.interview.create({ data: parsed.data });
+    return res.status(201).json({ data: interview });
+  } catch (error) { return next(error); }
+});
+
+app.get("/api/v1/analytics/overview", async (_req, res, next) => {
+  try {
+    const [openJobs, candidates, applications, scheduledInterviews, hires] = await Promise.all([
+      prisma.job.count({ where: { status: "OPEN" } }),
+      prisma.candidate.count(),
+      prisma.application.count(),
+      prisma.interview.count({ where: { status: "SCHEDULED", scheduledAt: { gte: new Date() } } }),
+      prisma.application.count({ where: { status: "HIRED" } })
+    ]);
+    return res.json({ data: { openJobs, candidates, applications, scheduledInterviews, hires } });
+  } catch (error) { return next(error); }
+});
+
+app.use((_req, res) => res.status(404).json({ error: "Route not found" }));
+const errorHandler: ErrorRequestHandler = (error, _req, res, _next) => {
+  if (error instanceof Error && error.message === "Origin is not allowed by CORS") {
+    res.status(403).json({ error: "Origin not allowed" }); return;
+  }
+  console.error("API request failed", error);
+  res.status(500).json({ error: "Internal server error" });
+};
+app.use(errorHandler);
+
+const server = app.listen(port, () => console.log(`TalentFlow API listening on http://localhost:${port}`));
+const shutdown = async () => {
+  server.close();
+  await prisma.$disconnect();
+  process.exit(0);
+};
+process.on("SIGINT", shutdown);
+process.on("SIGTERM", shutdown);
