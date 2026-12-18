@@ -1,5 +1,28 @@
 # Architecture overview
 
+## Implemented application architecture
+
+```mermaid
+flowchart LR
+  C[Candidate / Recruiter browser] --> W[React + Tailwind web app]
+  W -->|JWT authenticated HTTPS API calls| A[Express API]
+  A -->|Users, jobs, applications, audit| DB[(PostgreSQL)]
+  A -->|Presigned upload URL| S3Q[(Private S3 quarantine)]
+  C -->|Direct file upload| S3Q
+  S3Q -->|DB-backed pending scan record| SCAN[ClamAV scan worker]
+  SCAN -->|Clean object| S3C[(Private S3 clean prefix)]
+  SCAN -->|Scan state + audit| DB
+  S3C --> EX[Resume extraction worker]
+  EX -->|Evidence-validated skills| DB
+  A -->|Transactional notification outbox| DB
+  DB --> MAIL[SMTP notification worker]
+  MAIL -->|Email delivery| SMTP[SMTP provider]
+  MQ[(SQS queue + DLQ in Terraform)] -. "Provisioned only; not wired to workers" .-> A
+  MQ -. "No event consumption yet" .-> SCAN
+```
+
+The diagram distinguishes the currently implemented PostgreSQL-backed worker flow from the SQS resources that exist only in Terraform. It is not a claim that SQS producers or consumers are active.
+
 ## Application flow
 
 1. Recruiter creates and publishes a job from the authenticated recruiter workspace.
