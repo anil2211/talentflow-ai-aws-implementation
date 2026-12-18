@@ -145,8 +145,56 @@ function CandidatePortal({ user, token, onLogout }: { user: User; token: string;
       <div className="mb-6 flex flex-wrap gap-2">{tabs.map((item) => <button key={item.id} onClick={() => setTab(item.id)} className={tab === item.id ? "primary-button" : "soft-button"}>{item.label}</button>)}<button onClick={() => void load()} className="soft-button ml-auto" disabled={busy}>Refresh</button></div>
       {tab === "profile" && <form onSubmit={saveProfile} className="card max-w-2xl p-6"><h2 className="text-sm font-bold text-ink-950">Personal information</h2><p className="mt-1 text-xs text-slate-500">Keep your candidate details current for hiring teams.</p><label className="mt-5 block text-xs font-semibold text-slate-600">Full name<input required minLength={2} maxLength={120} value={profileName} onChange={(e) => setProfileName(e.target.value)} className="field mt-2"/></label><label className="mt-4 block text-xs font-semibold text-slate-600">Email address<input readOnly value={profile?.email ?? ""} className="field mt-2 bg-slate-50 text-slate-500"/></label><label className="mt-4 block text-xs font-semibold text-slate-600">Phone<input maxLength={30} value={profilePhone} onChange={(e) => setProfilePhone(e.target.value)} className="field mt-2" placeholder="Your contact number"/></label><label className="mt-4 block text-xs font-semibold text-slate-600">Location<input maxLength={120} value={profileLocation} onChange={(e) => setProfileLocation(e.target.value)} className="field mt-2" placeholder="City, State"/></label><label className="mt-4 block text-xs font-semibold text-slate-600">Skills <span className="font-normal text-slate-400">(comma-separated)</span><textarea rows={3} value={profileSkills} onChange={(e) => setProfileSkills(e.target.value)} className="field mt-2 resize-y" placeholder="AWS, Linux, Docker, Terraform"/></label><button disabled={busy || !profile} className="primary-button mt-5 disabled:opacity-50">{busy ? "Saving…" : "Save profile"}</button></form>}
       {tab === "jobs" && <section className="grid gap-4 md:grid-cols-2">{jobs.map((job) => <article key={job.id} className="card p-5"><div className="flex items-start justify-between gap-3"><div><h2 className="text-sm font-bold text-ink-950">{job.title}</h2><p className="mt-1 text-xs text-slate-500">{job.department} · {job.location}</p></div><span className="rounded-full bg-brand-50 px-2.5 py-1 text-[10px] font-semibold text-brand-700">{job.employment.replace("_", " ")}</span></div><p className="mt-4 text-xs text-slate-500">{job.applicants} applicants</p><button onClick={() => setSelectedJob(job)} className="primary-button mt-4">Apply for this role</button></article>)}{!jobs.length && <div className="card md:col-span-2"><Empty title="No open positions right now" detail="Please check back later for new opportunities."/></div>}</section>}
-      {tab === "applications" && <section className="card overflow-hidden"><div className="border-b border-slate-100 p-5"><h2 className="text-sm font-bold text-ink-950">Application history</h2><p className="mt-1 text-xs text-slate-400">Track each application submitted from this account.</p></div>{applications.length ? applications.map((item) => <div key={item.id} className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4"><div><p className="text-xs font-bold text-slate-800">{item.job.title}</p><p className="mt-1 text-[10px] text-slate-400">{item.job.department} · {item.job.location} · {date(item.createdAt)}</p></div><span className="rounded-full bg-slate-100 px-3 py-1.5 text-[10px] font-bold text-slate-600">{item.status}</span></div>) : <Empty title="No applications yet" detail="Browse open jobs and submit your first application."/>}</section>}
-      {tab === "resumes" && <section className="grid gap-5 lg:grid-cols-[.8fr_1.2fr]"><form onSubmit={uploadResume} className="card p-5"><h2 className="text-sm font-bold text-ink-950">Upload your resume</h2><p className="mt-1 text-xs leading-5 text-slate-500">PDF or DOCX · Maximum 10 MB. Files are stored privately and held for security scanning.</p><input type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="mt-5 block w-full text-xs text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-brand-50 file:px-3 file:py-2 file:text-xs file:font-semibold file:text-brand-700"/><button disabled={!file || busy} className="primary-button mt-4 disabled:opacity-50">{busy ? "Uploading…" : "Upload resume"}</button></form><div className="card overflow-hidden"><div className="border-b border-slate-100 p-5"><h2 className="text-sm font-bold text-ink-950">Uploaded files</h2></div>{resumes.length ? resumes.map((resume) => <div key={resume.id} className="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-4"><div className="flex items-center gap-3"><FileText className="text-slate-400" size={18}/><div><p className="text-xs font-semibold text-slate-700">{resume.originalName}</p><p className="mt-1 text-[10px] text-slate-400">{(resume.sizeBytes / 1024 / 1024).toFixed(2)} MB · {date(resume.createdAt)}</p></div></div><span className="rounded-full bg-amber-50 px-2.5 py-1 text-[10px] font-semibold text-amber-700">{resume.status.replace("_", " ")}</span></div>) : <Empty title="No resumes uploaded" detail="Upload a PDF or DOCX resume to your private profile."/>}</div></section>}
+      {tab === "applications" && (
+        <section className="card overflow-hidden">
+          <div className="border-b border-slate-100 p-5">
+            <h2 className="text-sm font-bold text-ink-950">Application history</h2>
+            <p className="mt-1 text-xs text-slate-400">Track each application submitted from this account.</p>
+          </div>
+          {applications.length > 0 ? (
+            applications.map((item) => (
+              <div key={item.id} className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
+                <div>
+                  <p className="text-xs font-bold text-slate-800">{item.job.title}</p>
+                  <p className="mt-1 text-[10px] text-slate-400">{item.job.department} · {item.job.location} · {date(item.createdAt)}</p>
+                </div>
+                <span className="rounded-full bg-slate-100 px-3 py-1.5 text-[10px] font-bold text-slate-600">{item.status}</span>
+              </div>
+            ))
+          ) : (
+            <Empty title="No applications yet" detail="Browse open jobs and submit your first application." />
+          )}
+        </section>
+      )}
+      {tab === "resumes" && (
+        <section className="grid gap-5 lg:grid-cols-[.8fr_1.2fr]">
+          <form onSubmit={uploadResume} className="card p-5">
+            <h2 className="text-sm font-bold text-ink-950">Upload your resume</h2>
+            <p className="mt-1 text-xs leading-5 text-slate-500">PDF or DOCX · Maximum 10 MB. Files are stored privately and held for security scanning.</p>
+            <input type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="mt-5 block w-full text-xs text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-brand-50 file:px-3 file:py-2 file:text-xs file:font-semibold file:text-brand-700" />
+            <button disabled={!file || busy} className="primary-button mt-4 disabled:opacity-50">{busy ? "Uploading…" : "Upload resume"}</button>
+          </form>
+          <div className="card overflow-hidden">
+            <div className="border-b border-slate-100 p-5"><h2 className="text-sm font-bold text-ink-950">Uploaded files</h2></div>
+            {resumes.length > 0 ? (
+              resumes.map((resume) => (
+                <div key={resume.id} className="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
+                  <div className="flex items-center gap-3">
+                    <FileText className="text-slate-400" size={18} />
+                    <div>
+                      <p className="text-xs font-semibold text-slate-700">{resume.originalName}</p>
+                      <p className="mt-1 text-[10px] text-slate-400">{(resume.sizeBytes / 1024 / 1024).toFixed(2)} MB · {date(resume.createdAt)}</p>
+                    </div>
+                  </div>
+                  <span className="rounded-full bg-amber-50 px-2.5 py-1 text-[10px] font-semibold text-amber-700">{resume.status.replace("_", " ")}</span>
+                </div>
+              ))
+            ) : (
+              <Empty title="No resumes uploaded" detail="Upload a PDF or DOCX resume to your private profile." />
+            )}
+          </div>
+        </section>
+      )}
     </main>
     {selectedJob && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4" onClick={() => setSelectedJob(null)}><form onSubmit={(e) => { e.preventDefault(); void apply(selectedJob); }} onClick={(e) => e.stopPropagation()} className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl"><h2 className="text-lg font-extrabold text-ink-950">Apply: {selectedJob.title}</h2><p className="mt-1 text-xs text-slate-500">Submitting as {profile?.email}</p><label className="mt-5 block text-xs font-semibold text-slate-600">Cover letter <span className="font-normal text-slate-400">(optional)</span><textarea rows={5} maxLength={10000} value={coverLetter} onChange={(e) => setCoverLetter(e.target.value)} className="field mt-2 resize-y" placeholder="Tell the hiring team why this role interests you."/></label><div className="mt-5 flex justify-end gap-2"><button type="button" className="soft-button" onClick={() => setSelectedJob(null)}>Cancel</button><button disabled={busy || !profile} className="primary-button">Submit application</button></div></form></div>}
   </div>;
