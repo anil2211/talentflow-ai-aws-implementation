@@ -34,7 +34,7 @@ export async function runQueueConsumer(options: {
     while (!options.signal?.aborted) {
       const response = await client.send(new ReceiveMessageCommand({
         QueueUrl: options.queueUrl, MaxNumberOfMessages: 5, WaitTimeSeconds: 20,
-        VisibilityTimeout: 120, AttributeNames: ["ApproximateReceiveCount"], MessageAttributeNames: ["All"]
+        VisibilityTimeout: 120, MessageAttributeNames: ["All"]
       }));
       for (const message of response.Messages ?? []) {
         if (options.signal?.aborted) break;
