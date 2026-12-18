@@ -7,6 +7,7 @@ import express, { type ErrorRequestHandler } from "express";
 import helmet from "helmet";
 import rateLimit from "express-rate-limit";
 import { Prisma, PrismaClient } from "@prisma/client";
+import { PrismaClientKnownRequestError } from "@prisma/client/runtime/library";
 import { z } from "zod";
 
 const app = express();
@@ -89,7 +90,7 @@ app.post("/api/v1/auth/register", async (req, res, next) => {
     const token = jwt.sign({ role: user.role }, jwtSecret, { subject: user.id, expiresIn: "8h" });
     return res.status(201).json({ data: { user: { id: user.id, name: user.name, email: user.email, role: user.role }, token } });
   } catch (error) {
-    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") return res.status(409).json({ error: "An account with this email already exists" });
+    if (error instanceof PrismaClientKnownRequestError && error.code === "P2002") return res.status(409).json({ error: "An account with this email already exists" });
     return next(error);
   }
 });
@@ -146,7 +147,7 @@ app.post("/api/v1/applications", async (req, res, next) => {
     const job = await prisma.job.findFirst({ where: { id: parsed.data.jobId, status: "OPEN" }, select: { id: true } });
     if (!job) return res.status(404).json({ error: "Open job not found" });
     const { jobId, fullName, email, phone, location, skills, coverLetter } = parsed.data;
-    const application = await prisma.$transaction(async (tx) => {
+    const application = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
       const candidate = await tx.candidate.upsert({
         where: { email },
         create: { fullName, email, phone, location, skills },
