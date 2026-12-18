@@ -49,17 +49,6 @@ variable "database_username" {
   default = "talentflow_admin"
 }
 
-variable "database_password" {
-  description = "Sensitive database password. Required only when enable_managed_database is true."
-  type        = string
-  sensitive   = true
-  default     = ""
-  validation {
-    condition     = !var.enable_managed_database || length(var.database_password) >= 16
-    error_message = "Set a database password with at least 16 characters before enabling RDS."
-  }
-}
-
 variable "app_security_group_ids" {
   description = "Application security group IDs permitted to connect to PostgreSQL."
   type        = list(string)
