@@ -1,6 +1,7 @@
 CREATE TYPE "UserRole" AS ENUM ('ADMIN', 'RECRUITER', 'CANDIDATE');
 CREATE TYPE "JobStatus" AS ENUM ('DRAFT', 'OPEN', 'PAUSED', 'CLOSED');
 CREATE TYPE "ApplicationStatus" AS ENUM ('RECEIVED', 'SCREENING', 'SHORTLISTED', 'INTERVIEW', 'OFFER', 'HIRED', 'REJECTED');
+CREATE TYPE "ResumeStatus" AS ENUM ('PENDING_SCAN', 'AVAILABLE', 'REJECTED');
 CREATE TYPE "InterviewStatus" AS ENUM ('SCHEDULED', 'COMPLETED', 'CANCELLED');
 
 CREATE TABLE "users" (
@@ -56,6 +57,7 @@ CREATE TABLE "resumes" (
   "original_name" TEXT NOT NULL,
   "mime_type" TEXT NOT NULL,
   "size_bytes" INTEGER NOT NULL,
+  "status" "ResumeStatus" NOT NULL DEFAULT 'PENDING_SCAN',
   "created_at" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT "resumes_pkey" PRIMARY KEY ("id")
 );
@@ -87,6 +89,7 @@ CREATE UNIQUE INDEX "candidates_email_key" ON "candidates"("email");
 CREATE INDEX "jobs_status_created_at_idx" ON "jobs"("status", "created_at");
 CREATE UNIQUE INDEX "applications_job_id_candidate_id_key" ON "applications"("job_id", "candidate_id");
 CREATE INDEX "applications_status_created_at_idx" ON "applications"("status", "created_at");
+CREATE UNIQUE INDEX "resumes_storage_key_key" ON "resumes"("storage_key");
 CREATE INDEX "resumes_candidate_id_created_at_idx" ON "resumes"("candidate_id", "created_at");
 CREATE INDEX "interviews_scheduled_at_status_idx" ON "interviews"("scheduled_at", "status");
 CREATE INDEX "audit_logs_entity_type_entity_id_created_at_idx" ON "audit_logs"("entity_type", "entity_id", "created_at");
