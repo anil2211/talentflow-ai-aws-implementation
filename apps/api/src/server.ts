@@ -298,7 +298,7 @@ app.get("/api/v1/resumes", requireAuth, requireRole("CANDIDATE"), async (req, re
     const auth = (req as AuthenticatedRequest).auth!;
     const candidate = await prisma.candidate.findUnique({ where: { userId: auth.userId }, select: { id: true } });
     if (!candidate) return res.status(404).json({ error: "Candidate profile not found" });
-    const resumes = await prisma.resume.findMany({ where: { candidateId: candidate.id }, orderBy: { createdAt: "desc" }, select: { id: true, originalName: true, mimeType: true, sizeBytes: true, status: true, createdAt: true } });
+    const resumes = await prisma.resume.findMany({ where: { candidateId: candidate.id }, orderBy: { createdAt: "desc" }, select: { id: true, originalName: true, mimeType: true, sizeBytes: true, status: true, extractionStatus: true, extractedAt: true, extractionError: true, createdAt: true } });
     return res.json({ data: resumes });
   } catch (error) { return next(error); }
 });
@@ -405,12 +405,23 @@ app.post("/api/v1/screening/match", requireAuth, requireRole("ADMIN", "RECRUITER
   try {
     const [job, candidate] = await Promise.all([
       prisma.job.findUnique({ where: { id: input.data.jobId } }),
-      prisma.candidate.findUnique({ where: { id: input.data.candidateId } })
+      prisma.candidate.findUnique({
+        where: { id: input.data.candidateId },
+        include: { resumes: {
+          where: { status: "AVAILABLE", extractionStatus: "COMPLETED" },
+          select: { extractedData: true }
+        } }
+      })
     ]);
     if (!job || !candidate) return res.status(404).json({ error: "Job or candidate not found" });
-    const assessment = calculateSkillMatch(job.requirements, candidate.skills);
+    const extractedSkills = candidate.resumes.flatMap((resume) => {
+      const parsed = z.object({ skills: z.array(z.string().trim().min(1).max(80)).max(50) }).safeParse(resume.extractedData);
+      return parsed.success ? parsed.data.skills : [];
+    });
+    const evidenceSkills = [...new Set([...candidate.skills, ...extractedSkills])];
+    const assessment = calculateSkillMatch(job.requirements, evidenceSkills);
     const narrative = await createScreeningNarrative({
-      jobTitle: job.title, requirements: job.requirements, candidateSkills: candidate.skills, assessment
+      jobTitle: job.title, requirements: job.requirements, candidateSkills: evidenceSkills, assessment
     });
     const application = await prisma.application.upsert({
       where: { jobId_candidateId: { jobId: job.id, candidateId: candidate.id } },
