@@ -64,6 +64,18 @@ async function deliverNotification(id: string): Promise<void> {
 
 async function dispatchPendingNotifications(): Promise<void> {
   if (!notificationQueueUrl) return;
+  // Recover abandoned notification claims after a worker crash. The SMTP
+  // transport has bounded socket timeouts, so a 15-minute lease is conservative.
+  const staleBefore = new Date(Date.now() - 15 * 60_000);
+  await prisma.emailNotification.updateMany({
+    where: { status: "PROCESSING", processingStartedAt: { lt: staleBefore } },
+    data: {
+      status: "PENDING",
+      processingStartedAt: null,
+      nextAttemptAt: new Date(),
+      lastError: "Previous notification worker lease expired; retrying."
+    }
+  });
   const pending = await prisma.emailNotification.findMany({
     where: { status: "PENDING", attempts: { lt: maxAttempts }, OR: [{ nextAttemptAt: null }, { nextAttemptAt: { lte: new Date() } }] },
     orderBy: { createdAt: "asc" }, take: 20, select: { id: true }
