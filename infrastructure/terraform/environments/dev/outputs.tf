@@ -14,3 +14,13 @@ output "resume_dead_letter_queue_url" {
   description = "Encrypted SQS dead-letter queue URL for operator inspection."
   value       = module.messaging.resume_dlq_url
 }
+
+output "database_endpoint" {
+  description = "Private RDS endpoint when the optional database is enabled."
+  value       = try(module.database[0].endpoint, null)
+}
+
+output "database_security_group_id" {
+  description = "Database security group ID when the optional database is enabled."
+  value       = try(module.database[0].security_group_id, null)
+}
