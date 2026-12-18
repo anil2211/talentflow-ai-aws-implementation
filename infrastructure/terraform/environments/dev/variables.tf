@@ -27,3 +27,8 @@ variable "tags" {
     Environment = "dev"
   }
 }
+variable "web_origins" {
+  description = "Allowed browser origins for presigned S3 uploads."
+  type        = list(string)
+  default     = ["http://localhost:5173"]
+}
