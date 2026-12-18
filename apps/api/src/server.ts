@@ -95,8 +95,11 @@ app.post("/api/v1/auth/register", async (req, res, next) => {
   if (!jwtSecret || jwtSecret.length < 32) return res.status(503).json({ error: "Authentication is not configured securely" });
   try {
     const passwordHash = await bcrypt.hash(parsed.data.password, 12);
-    const user = await prisma.user.create({ data: { name: parsed.data.name, email: parsed.data.email, passwordHash, role: "CANDIDATE" } });
-    await prisma.candidate.create({ data: { userId: user.id, fullName: user.name, email: user.email } });
+    const user = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+      const created = await tx.user.create({ data: { name: parsed.data.name, email: parsed.data.email, passwordHash, role: "CANDIDATE" } });
+      await tx.candidate.create({ data: { userId: created.id, fullName: created.name, email: created.email } });
+      return created;
+    });
     const token = jwt.sign({ role: user.role }, jwtSecret, { subject: user.id, expiresIn: "8h" });
     return res.status(201).json({ data: { user: { id: user.id, name: user.name, email: user.email, role: user.role }, token } });
   } catch (error) {
