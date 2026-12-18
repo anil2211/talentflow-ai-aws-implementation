@@ -67,6 +67,12 @@ async function mockRecruiterApi(page: Page) {
 }
 
 test("candidate can register and reach the candidate portal", async ({ page }) => {
+  page.on("response", async (response) => {
+    if (response.url().includes("/api/v1/jobs")) {
+      console.log("[jobs-response]", response.status(), await response.text());
+    }
+  });
+  page.on("console", (message) => console.log("[browser-console]", message.type(), message.text()));
   await mockCandidateApi(page);
   await page.goto("/");
   await page.getByRole("button", { name: /new candidate/i }).click();
@@ -103,6 +109,9 @@ test("recruiter can sign in and navigate to job openings", async ({ page }) => {
 for (const width of [320, 375, 768, 1024, 1440, 1920]) {
   test("candidate portal responsive layout at " + width + "px", async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
+    page.on("response", async (response) => {
+      if (response.url().includes("/api/v1/jobs")) console.log("[responsive-jobs]", response.status(), await response.text());
+    });
     await mockCandidateApi(page);
     await page.goto("/");
     await page.getByLabel("Email").fill(candidate.email);
