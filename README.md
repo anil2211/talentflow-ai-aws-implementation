@@ -9,11 +9,11 @@ A full-stack recruitment and talent-management platform with a React + Tailwind 
 - **Web:** React 18, TypeScript, Vite, Tailwind CSS 3, Lucide icons; responsive recruitment dashboard.
 - **API:** Express, TypeScript, Helmet, CORS allowlist, JSON payload limits and API rate limiting.
 - **Database:** PostgreSQL with Prisma schema and initial migration for users, jobs, candidates, applications, resumes, interviews and audit logs.
-- **API endpoints:** candidate registration/login with bcrypt password hashing and expiring JWTs; role-guarded recruiter operations; health/readiness, job listing/creation, candidate application intake, candidate listing, interview listing/creation and overview analytics.
+- **API endpoints:** candidate registration/login with bcrypt password hashing and expiring JWTs; role-guarded recruiter operations; job creation, candidate application intake, candidate listing, application pipeline/stage changes, interview listing/creation, resume presigned upload intake, deterministic skill matching and overview analytics.
 - **Infrastructure:** Terraform foundation for VPC and public/private subnet tiers plus a private, encrypted, versioned S3 resume bucket with TLS-only policy and lifecycle rules. No AWS resources are created automatically.
 - **CI:** GitHub Actions typecheck, unit tests, web/API build and Terraform format/validation workflow.
 
-The skill-matching endpoint is a transparent deterministic requirements-overlap baseline, not an LLM. It must support recruiter review and must never automatically reject candidates. The dashboard currently contains illustrative preview metrics and candidate/activity examples. Job rows are fetched from the API. Do not treat preview metrics as production analytics until they are connected to persisted data.
+The web workspace requires an administrator/recruiter login. Configure ADMIN_EMAIL, ADMIN_PASSWORD, JWT_SECRET and DATABASE_URL on the API, then run the seed command to bootstrap the administrator. The skill-matching endpoint is a transparent deterministic requirements-overlap baseline, not an LLM. It must support recruiter review and must never automatically reject candidates. The authenticated dashboard now loads overview metrics, job openings, candidate profiles, application pipeline and interviews from the API. Job creation and application-stage updates are connected to protected API endpoints. Historical trend charts and notification delivery are not yet implemented.
 
 ## Local development
 
@@ -70,7 +70,7 @@ API readiness: http://localhost:3000/health
 
 - Configure a restrictive `WEB_ORIGIN` allowlist and strong secrets through the hosting provider's secret manager.
 - Recruiter endpoints require a JWT with ADMIN or RECRUITER role. Candidate self-registration only creates CANDIDATE accounts. Bootstrap an administrator using ADMIN_NAME, ADMIN_EMAIL and ADMIN_PASSWORD in a protected environment, then run the seed command.
-- Configure JWT_SECRET with at least 32 random characters. The current API foundation does **not yet include malware scanning, production AI screening, email delivery or full audit-event coverage**. Do not expose the application as production-ready until those controls are implemented and reviewed.
+- Configure JWT_SECRET with at least 32 random characters. The current application does **not yet include malware scanning, LLM-based resume screening, email delivery, complete interview scheduling UI or full audit-event coverage**. Do not expose the application as production-ready until those controls are implemented and reviewed.
 - Resume files and real candidate data must never be committed to Git.
 - Resume uploads use short-lived presigned S3 URLs and are recorded as `PENDING_SCAN`. A malware-scanning/quarantine-release worker is not implemented yet; never make these files downloadable or available to recruiters until a scanner marks them safe.
 - Review Terraform plans and AWS pricing before applying infrastructure. RDS, NAT Gateway, ALB, EC2 and data transfer can incur charges.
