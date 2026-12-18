@@ -19,6 +19,10 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
+      - name: Build API container (no push)
+        run: docker build -f apps/api/Dockerfile -t talentflow-api:ci .
+      - name: Build web container (no push)
+        run: docker build -f apps/web/Dockerfile -t talentflow-web:ci .
       - uses: hashicorp/setup-terraform@v3
         with:
           terraform_version: 1.9.8
