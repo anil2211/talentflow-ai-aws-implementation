@@ -41,3 +41,8 @@ The resume scan worker requires a reachable ClamAV daemon. This repository does 
 5. Obtain explicit approval before any `terraform apply`.
 
 CI only builds local images, runs Terraform format/validation and never pushes images or applies infrastructure.
+
+
+## Cost warning
+
+This topology is not zero-cost when enabled. Fargate vCPU/memory runtime, ALB hours/LCUs, public IPv4 addresses, ECR image storage, CloudWatch logs, SQS requests, S3 storage/requests and any database/SMTP/ClamAV service may incur charges. Avoid enabling ECS/ALB/RDS for a zero-budget demo. Terraform defaults remain disabled, and CI never applies or pushes images.

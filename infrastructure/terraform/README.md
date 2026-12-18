@@ -34,3 +34,8 @@ terraform -chdir=infrastructure/terraform/environments/dev validate
 ```
 
 CI runs these checks and never runs `terraform apply`. Review a plan and AWS pricing before any separately approved deployment. Never commit Terraform state, secret values or credentials.
+
+
+## Cost warning
+
+Enabling Fargate services, ALB, public IPv4 addresses, RDS, ECR storage, CloudWatch logs, SQS, S3 or data transfer can incur charges. The public-subnet topology avoids NAT Gateway hourly cost but public IPv4 addresses and Fargate/ALB remain billable. For a zero-budget workflow, leave all deployment flags disabled and use local Docker Compose.
