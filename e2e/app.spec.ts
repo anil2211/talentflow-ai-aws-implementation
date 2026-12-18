@@ -45,6 +45,7 @@ async function mockCandidateApi(page: Page) {
     if (path.endsWith("/applications") && method === "POST") return route.fulfill({ status: 201, json: { data: { id: "application-1" } } });
     return route.fulfill({ json: { data: {} } });
   });
+  await page.route("**/api/v1/jobs*", (route) => route.fulfill({ json: { data: [job] } }));
 }
 
 async function mockRecruiterApi(page: Page) {
@@ -62,6 +63,7 @@ async function mockRecruiterApi(page: Page) {
     if (path.endsWith("/interviews")) return route.fulfill({ json: { data: [] } });
     return route.fulfill({ json: { data: {} } });
   });
+  await page.route("**/api/v1/jobs*", (route) => route.fulfill({ json: { data: [job] } }));
 }
 
 test("candidate can register and reach the candidate portal", async ({ page }) => {
@@ -102,7 +104,8 @@ for (const width of [320, 375, 768, 1024, 1440, 1920]) {
   test("candidate portal responsive layout at " + width + "px", async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await mockCandidateApi(page);
-    await page.addInitScript(() => {
+    await page.goto("/");
+    await page.evaluate(() => {
       localStorage.setItem("talentflow_token", "candidate-test-token");
       localStorage.setItem("talentflow_user", JSON.stringify({
         id: "b7b7e2c0-1f1a-4b2d-9d31-1c3a6a8f0001",
@@ -111,7 +114,7 @@ for (const width of [320, 375, 768, 1024, 1440, 1920]) {
         role: "CANDIDATE"
       }));
     });
-    await page.goto("/");
+    await page.reload();
     await expect.poll(() => page.evaluate(() => localStorage.getItem("talentflow_token"))).toBe("candidate-test-token");
     await expect(page.getByRole("heading", { name: /welcome, demo candidate/i })).toBeVisible();
     const dimensions = await page.evaluate(() => ({ viewport: document.documentElement.clientWidth, content: document.documentElement.scrollWidth }));
@@ -123,7 +126,8 @@ for (const width of [320, 375, 768, 1024, 1440, 1920]) {
   test("recruiter workspace responsive layout at " + width + "px", async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await mockRecruiterApi(page);
-    await page.addInitScript(() => {
+    await page.goto("/");
+    await page.evaluate(() => {
       localStorage.setItem("talentflow_token", "recruiter-test-token");
       localStorage.setItem("talentflow_user", JSON.stringify({
         id: "b7b7e2c0-1f1a-4b2d-9d31-1c3a6a8f0002",
@@ -132,7 +136,7 @@ for (const width of [320, 375, 768, 1024, 1440, 1920]) {
         role: "RECRUITER"
       }));
     });
-    await page.goto("/");
+    await page.reload();
     await expect.poll(() => page.evaluate(() => localStorage.getItem("talentflow_token"))).toBe("recruiter-test-token");
     await expect(page.getByRole("heading", { name: "Good to see you, Demo" })).toBeVisible();
     const dimensions = await page.evaluate(() => ({ viewport: document.documentElement.clientWidth, content: document.documentElement.scrollWidth }));
