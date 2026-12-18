@@ -279,6 +279,20 @@ app.post("/api/v1/resumes/confirm", requireAuth, requireRole("CANDIDATE"), async
   }
 });
 
+app.get("/api/v1/candidates/me/interviews", requireAuth, requireRole("CANDIDATE"), async (req, res, next) => {
+  try {
+    const auth = (req as AuthenticatedRequest).auth!;
+    const candidate = await prisma.candidate.findUnique({ where: { userId: auth.userId }, select: { id: true } });
+    if (!candidate) return res.status(404).json({ error: "Candidate profile not found" });
+    const interviews = await prisma.interview.findMany({
+      where: { application: { candidateId: candidate.id } },
+      include: { application: { include: { job: { select: { title: true, department: true, location: true } } } } },
+      orderBy: { scheduledAt: "asc" }, take: 50
+    });
+    return res.json({ data: interviews });
+  } catch (error) { return next(error); }
+});
+
 app.get("/api/v1/resumes", requireAuth, requireRole("CANDIDATE"), async (req, res, next) => {
   try {
     const auth = (req as AuthenticatedRequest).auth!;
