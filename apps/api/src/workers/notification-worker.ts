@@ -1,6 +1,8 @@
 import "dotenv/config";
 import nodemailer from "nodemailer";
 import { PrismaClient } from "@prisma/client";
+import { createQueueEvent, publishQueueEvent } from "../services/queue.js";
+import { runQueueConsumer } from "../services/queue-consumer.js";
 
 const prisma = new PrismaClient();
 const host = process.env.SMTP_HOST;
@@ -9,6 +11,7 @@ const secure = process.env.SMTP_SECURE === "true" || port === 465;
 const from = process.env.MAIL_FROM;
 const maxAttempts = Number(process.env.EMAIL_MAX_ATTEMPTS ?? 5);
 const pollMs = Number(process.env.EMAIL_POLL_MS ?? 5000);
+const notificationQueueUrl = process.env.SQS_NOTIFICATION_QUEUE_URL;
 
 if (!host || !from) throw new Error("SMTP_HOST and MAIL_FROM are required to run the notification worker.");
 if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("SMTP_PORT must be a valid TCP port.");
@@ -17,46 +20,86 @@ if (!Number.isInteger(maxAttempts) || maxAttempts < 1 || maxAttempts > 20) throw
 const transporter = nodemailer.createTransport({
   host, port, secure,
   ...(process.env.SMTP_USER ? { auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS ?? "" } } : {}),
-  connectionTimeout: 10_000,
-  greetingTimeout: 10_000,
-  socketTimeout: 20_000
+  connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 20_000
 });
 
-async function runBatch(): Promise<void> {
-  await prisma.emailNotification.updateMany({
-    where: { status: "PROCESSING", processingStartedAt: { lt: new Date(Date.now() - 15 * 60_000) } },
-    data: { status: "PENDING", processingStartedAt: null, nextAttemptAt: new Date(), lastError: "Previous email worker lease expired; retrying." }
+async function deliverNotification(id: string): Promise<void> {
+  const item = await prisma.emailNotification.findUnique({ where: { id } });
+  if (!item || item.status !== "PENDING" || item.attempts >= maxAttempts) return;
+
+  const now = new Date();
+  if (item.nextAttemptAt && item.nextAttemptAt > now) return;
+
+  const claimed = await prisma.emailNotification.updateMany({
+    where: {
+      id, status: "PENDING", attempts: { lt: maxAttempts },
+      OR: [{ nextAttemptAt: null }, { nextAttemptAt: { lte: now } }]
+    },
+    data: { status: "PROCESSING", processingStartedAt: now, attempts: { increment: 1 }, lastError: null }
   });
+  if (claimed.count !== 1) return;
+
+  try {
+    await transporter.sendMail({ from, to: item.recipient, subject: item.subject, text: item.text });
+    await prisma.emailNotification.update({
+      where: { id },
+      data: { status: "SENT", processingStartedAt: null, nextAttemptAt: null, sentAt: new Date(), lastError: null }
+    });
+    console.info(`Notification ${id} sent.`);
+  } catch (error) {
+    const attempt = item.attempts + 1;
+    const message = error instanceof Error ? error.message.slice(0, 1000) : "Unknown SMTP delivery error";
+    await prisma.emailNotification.update({
+      where: { id },
+      data: {
+        status: attempt >= maxAttempts ? "FAILED" : "PENDING",
+        processingStartedAt: null,
+        nextAttemptAt: attempt >= maxAttempts ? null : new Date(Date.now() + Math.min(60 * 60_000, 30_000 * (2 ** item.attempts))),
+        lastError: message
+      }
+    });
+    throw error;
+  }
+}
+
+async function dispatchPendingNotifications(): Promise<void> {
+  if (!notificationQueueUrl) return;
   const pending = await prisma.emailNotification.findMany({
     where: { status: "PENDING", attempts: { lt: maxAttempts }, OR: [{ nextAttemptAt: null }, { nextAttemptAt: { lte: new Date() } }] },
-    orderBy: { createdAt: "asc" }, take: 20
+    orderBy: { createdAt: "asc" }, take: 20, select: { id: true }
   });
   for (const item of pending) {
-    const claimed = await prisma.emailNotification.updateMany({
-      where: { id: item.id, status: "PENDING", attempts: { lt: maxAttempts }, OR: [{ nextAttemptAt: null }, { nextAttemptAt: { lte: new Date() } }] },
-      data: { status: "PROCESSING", processingStartedAt: new Date(), attempts: { increment: 1 }, lastError: null }
-    });
-    if (claimed.count !== 1) continue;
     try {
-      await transporter.sendMail({ from, to: item.recipient, subject: item.subject, text: item.text });
-      await prisma.emailNotification.update({ where: { id: item.id }, data: { status: "SENT", processingStartedAt: null, nextAttemptAt: null, sentAt: new Date(), lastError: null } });
-      console.info(`Notification ${item.id} sent.`);
+      await publishQueueEvent(createQueueEvent("notification.delivery.requested", item.id));
     } catch (error) {
-      const message = error instanceof Error ? error.message.slice(0, 1000) : "Unknown SMTP delivery error";
-      await prisma.emailNotification.update({ where: { id: item.id }, data: {
-        status: item.attempts + 1 >= maxAttempts ? "FAILED" : "PENDING",
-        processingStartedAt: null,
-        nextAttemptAt: item.attempts + 1 >= maxAttempts ? null : new Date(Date.now() + Math.min(60 * 60_000, 30_000 * (2 ** item.attempts))),
-        lastError: message
-      } });
-      console.error(`Notification ${item.id} failed: ${message}`);
+      // The outbox row remains pending and will be picked up by the next dispatch pass.
+      console.error(`Unable to enqueue notification ${item.id}; outbox retry remains active:`, error);
     }
   }
 }
 
+async function runPollingFallback(): Promise<void> {
+  const staleBefore = new Date(Date.now() - 15 * 60_000);
+  await prisma.emailNotification.updateMany({
+    where: { status: "PROCESSING", processingStartedAt: { lt: staleBefore } },
+    data: { status: "PENDING", processingStartedAt: null, nextAttemptAt: new Date(), lastError: "Previous email worker lease expired; retrying." }
+  });
+  const pending = await prisma.emailNotification.findMany({
+    where: { status: "PENDING", attempts: { lt: maxAttempts }, OR: [{ nextAttemptAt: null }, { nextAttemptAt: { lte: new Date() } }] },
+    orderBy: { createdAt: "asc" }, take: 20, select: { id: true }
+  });
+  for (const item of pending) {
+    try { await deliverNotification(item.id); }
+    catch (error) { console.error(`Notification ${item.id} failed:`, error); }
+  }
+}
+
+const controller = new AbortController();
 let stopping = false;
 async function shutdown(): Promise<void> {
+  if (stopping) return;
   stopping = true;
+  controller.abort();
   transporter.close();
   await prisma.$disconnect();
   process.exit(0);
@@ -64,9 +107,25 @@ async function shutdown(): Promise<void> {
 process.on("SIGINT", () => void shutdown());
 process.on("SIGTERM", () => void shutdown());
 
-console.info("TalentFlow email notification worker started.");
-while (!stopping) {
-  try { await runBatch(); }
-  catch (error) { console.error("Notification batch failed:", error); }
-  await new Promise((resolve) => setTimeout(resolve, pollMs));
+console.info(`TalentFlow notification worker started (${notificationQueueUrl ? "SQS + durable outbox dispatcher" : "database polling fallback"}).`);
+
+if (notificationQueueUrl) {
+  const consumer = runQueueConsumer({
+    queueUrl: notificationQueueUrl,
+    eventType: "notification.delivery.requested",
+    handler: async (event) => deliverNotification(event.aggregateId),
+    signal: controller.signal
+  });
+  while (!stopping) {
+    try { await dispatchPendingNotifications(); }
+    catch (error) { console.error("Notification outbox dispatch failed:", error); }
+    await new Promise((resolve) => setTimeout(resolve, pollMs));
+  }
+  await consumer;
+} else {
+  while (!stopping) {
+    try { await runPollingFallback(); }
+    catch (error) { console.error("Notification batch failed:", error); }
+    await new Promise((resolve) => setTimeout(resolve, pollMs));
+  }
 }
