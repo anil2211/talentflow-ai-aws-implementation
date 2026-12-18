@@ -21,7 +21,7 @@ testCase("rejects modified or unsupported extracted evidence", () => {
 });
 
 testCase("does not extract a skill from a longer unrelated token", () => {
-  const text = "The applicant worked with AWSome products but did not list AWS.";
+  const text = "The applicant worked with AWSome products and cloud tools.";
   const evidence = extractStructuredEvidence(text, "mammoth");
   assert.equal(evidence.skills.includes("AWS"), false);
 });
