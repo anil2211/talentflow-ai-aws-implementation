@@ -1,59 +1,77 @@
-# TalentFlow AI — AWS Implementation
+# TalentFlow AI — Recruitment Intelligence & AWS Implementation
 
-A from-scratch implementation based on the TalentFlow AI AWS architecture and Week 11–12 project guidelines supplied by the project owner.
+A full-stack recruitment and talent-management platform with a React + Tailwind CSS workspace, TypeScript API, PostgreSQL data model, AI-assisted screening roadmap and AWS infrastructure-as-code foundation.
 
-> **Important provenance note:** This repository is an independently created implementation because the original Davine Technologies source repository was not supplied. It is not represented as Davine's original application source code. Confirm with the internship coordinator that a self-built implementation is acceptable before final submission.
+> **Project provenance:** This is an independent implementation created from the TalentFlow AI architecture and Week 11–12 guidelines shared by the project owner. Davine Technologies' original application source repository was not supplied. This repository is not represented as Davine's original source code. Confirm acceptance of an independently built implementation with the internship coordinator before submission.
 
-## Project goals
+## Current implementation
 
-Talent acquisition workflow covering job management, candidate applications, resume intake, screening, interview coordination and auditability, with an AWS deployment path defined in Terraform.
+- **Web:** React 18, TypeScript, Vite, Tailwind CSS 3, Lucide icons; responsive recruitment dashboard.
+- **API:** Express, TypeScript, Helmet, CORS allowlist, JSON payload limits and API rate limiting.
+- **Database:** PostgreSQL with Prisma schema and initial migration for users, jobs, candidates, applications, resumes, interviews and audit logs.
+- **API endpoints:** health/readiness, job listing and creation, candidate application intake, candidate listing, interview listing/creation and overview analytics.
+- **Infrastructure:** Terraform foundation for VPC and public/private subnet tiers. No AWS resources are created automatically.
+- **CI:** GitHub Actions typecheck and build workflow.
 
-## Repository status
+The dashboard currently contains illustrative preview metrics and candidate/activity examples. Job rows are fetched from the API. Do not treat preview metrics as production analytics until they are connected to persisted data.
 
-This is the initial foundation commit. Features will be implemented and verified incrementally. Do not treat an untested feature or an un-applied Terraform plan as a completed deployment.
+## Local development
 
-## Planned stack
+Requirements: Node.js 22+, pnpm 9+, PostgreSQL 15+.
 
-- Web: React, TypeScript, Vite
-- API: Node.js, TypeScript, Express
-- Data: PostgreSQL; Prisma schema/migrations
-- Infrastructure: Terraform (AWS), Docker
-- AI: provider interface with deterministic local fallback; optional Ollama integration
-- CI: GitHub Actions
-
-## Local prerequisites
-
-- Node.js 22+
-- pnpm 9+
-- PostgreSQL 15+ (or a compatible local PostgreSQL service)
-- Terraform 1.6+ (only for infrastructure validation)
-- Docker is optional for local development
-
-## Getting started
+1. Copy `.env.example` to `.env` and set a strong local `JWT_SECRET` and PostgreSQL `DATABASE_URL`.
+2. Install dependencies and generate the Prisma client:
 
 ```bash
 corepack enable
 pnpm install
+pnpm --filter @talentflow/api db:generate
+```
+
+3. Apply the database migration and seed sample jobs:
+
+```bash
+pnpm --filter @talentflow/api db:deploy
+pnpm --filter @talentflow/api db:seed
+```
+
+4. Start the web and API workspaces:
+
+```bash
 pnpm dev
 ```
 
-Web app: http://localhost:5173  
-API: http://localhost:3000/health
+Web: http://localhost:5173  
+API readiness: http://localhost:3000/health
 
-Copy `.env.example` to `.env` and configure PostgreSQL before enabling database-backed workflows.
+## API overview
 
-## Safety and cost
+| Method | Endpoint | Purpose |
+|---|---|---|
+| GET | `/health` | API and database readiness |
+| GET | `/api/v1/jobs` | List open jobs |
+| POST | `/api/v1/jobs` | Create a job |
+| POST | `/api/v1/applications` | Submit a candidate application |
+| GET | `/api/v1/candidates` | Paginated candidate directory |
+| GET | `/api/v1/interviews` | Upcoming scheduled interviews |
+| POST | `/api/v1/interviews` | Schedule an interview |
+| GET | `/api/v1/analytics/overview` | Recruitment overview counts |
 
-- No AWS resources are created by this repository automatically.
-- Run `terraform plan` and review estimated costs before any apply.
-- Never commit AWS credentials, database passwords, private keys, resume files or real candidate data.
-- RDS, NAT Gateway, ALB, EC2 and data transfer can incur charges. Free-tier eligibility is account- and date-dependent.
-- Do not run `terraform apply` or `terraform destroy` without explicit approval.
+## Security and production readiness
 
-## Architecture
+- Configure a restrictive `WEB_ORIGIN` allowlist and strong secrets through the hosting provider's secret manager.
+- The current API foundation does **not yet include completed authentication/authorization, production resume storage, malware scanning, AI screening, email delivery or full audit-event coverage**. Do not expose write endpoints to an untrusted production environment until those controls are implemented.
+- Resume files and real candidate data must never be committed to Git.
+- Add S3 private bucket policies, encryption, lifecycle rules and malware scanning before enabling resume uploads.
+- Review Terraform plans and AWS pricing before applying infrastructure. RDS, NAT Gateway, ALB, EC2 and data transfer can incur charges.
+- Never run `terraform apply` or `terraform destroy` without explicit approval.
 
-See [docs/architecture.md](docs/architecture.md), [docs/development.md](docs/development.md) and [infrastructure/terraform](infrastructure/terraform).
+## Project documentation
 
-## License
+- [Architecture](docs/architecture.md)
+- [Development notes](docs/development.md)
+- [Terraform](infrastructure/terraform/README.md)
 
-No license has been assigned yet. All rights remain with the repository owner.
+## Verification status
+
+Features are committed incrementally. A GitHub commit is not proof that a feature has passed a local build, integration test or production deployment. Check the Actions tab for the latest CI result before treating the current revision as verified.
