@@ -186,7 +186,7 @@ function CandidatePortal({ user, token, onLogout }: { user: User; token: string;
                       <p className="mt-1 text-[10px] text-slate-400">{(resume.sizeBytes / 1024 / 1024).toFixed(2)} MB · {date(resume.createdAt)}</p>
                     </div>
                   </div>
-                  <span className="rounded-full bg-amber-50 px-2.5 py-1 text-[10px] font-semibold text-amber-700">{resume.status.replace("_", " ")}</span>
+                  <span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${resume.status === "AVAILABLE" ? "bg-emerald-50 text-emerald-700" : resume.status === "REJECTED" || resume.status === "SCAN_FAILED" ? "bg-rose-50 text-rose-700" : "bg-amber-50 text-amber-700"}`}>{resume.status.replace("_", " ")}</span>
                 </div>
               ))
             ) : (
