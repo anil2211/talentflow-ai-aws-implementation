@@ -25,27 +25,29 @@ const transporter = nodemailer.createTransport({
 async function runBatch(): Promise<void> {
   await prisma.emailNotification.updateMany({
     where: { status: "PROCESSING", processingStartedAt: { lt: new Date(Date.now() - 15 * 60_000) } },
-    data: { status: "PENDING", processingStartedAt: null, lastError: "Previous email worker lease expired; retrying." }
+    data: { status: "PENDING", processingStartedAt: null, nextAttemptAt: new Date(), lastError: "Previous email worker lease expired; retrying." }
   });
   const pending = await prisma.emailNotification.findMany({
-    where: { status: "PENDING", attempts: { lt: maxAttempts } },
+    where: { status: "PENDING", attempts: { lt: maxAttempts }, OR: [{ nextAttemptAt: null }, { nextAttemptAt: { lte: new Date() } }] },
     orderBy: { createdAt: "asc" }, take: 20
   });
   for (const item of pending) {
     const claimed = await prisma.emailNotification.updateMany({
-      where: { id: item.id, status: "PENDING", attempts: { lt: maxAttempts } },
+      where: { id: item.id, status: "PENDING", attempts: { lt: maxAttempts }, OR: [{ nextAttemptAt: null }, { nextAttemptAt: { lte: new Date() } }] },
       data: { status: "PROCESSING", processingStartedAt: new Date(), attempts: { increment: 1 }, lastError: null }
     });
     if (claimed.count !== 1) continue;
     try {
       await transporter.sendMail({ from, to: item.recipient, subject: item.subject, text: item.text });
-      await prisma.emailNotification.update({ where: { id: item.id }, data: { status: "SENT", processingStartedAt: null, sentAt: new Date(), lastError: null } });
+      await prisma.emailNotification.update({ where: { id: item.id }, data: { status: "SENT", processingStartedAt: null, nextAttemptAt: null, sentAt: new Date(), lastError: null } });
       console.info(`Notification ${item.id} sent.`);
     } catch (error) {
       const message = error instanceof Error ? error.message.slice(0, 1000) : "Unknown SMTP delivery error";
       await prisma.emailNotification.update({ where: { id: item.id }, data: {
         status: item.attempts + 1 >= maxAttempts ? "FAILED" : "PENDING",
-        processingStartedAt: null, lastError: message
+        processingStartedAt: null,
+        nextAttemptAt: item.attempts + 1 >= maxAttempts ? null : new Date(Date.now() + Math.min(60 * 60_000, 30_000 * (2 ** item.attempts))),
+        lastError: message
       } });
       console.error(`Notification ${item.id} failed: ${message}`);
     }
