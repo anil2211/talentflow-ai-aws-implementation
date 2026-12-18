@@ -2,7 +2,6 @@ import { z } from "zod";
 import type { SkillMatch } from "./matching.js";
 
 const narrativeSchema = z.object({
-  summary: z.string().trim().min(1).max(500),
   strengths: z.array(z.string().trim().min(1).max(80)).max(10),
   gaps: z.array(z.string().trim().min(1).max(80)).max(10)
 }).strict();
@@ -49,7 +48,7 @@ export async function createScreeningNarrative(input: ScreeningInput, config: Sc
         options: { temperature: 0 },
         prompt: [
           "Summarize this candidate-to-job skills comparison for a recruiter.",
-          "Return JSON with exactly: summary (string), strengths (array), gaps (array).",
+          "Return JSON with exactly: strengths (array), gaps (array).",
           "Only use exact skill names from the supplied matchedSkills and missingSkills lists.",
           "Do not infer experience, qualifications, seniority, protected traits, or facts not provided.",
           "Do not score, rank, recommend hiring, or reject the candidate.",
@@ -67,7 +66,10 @@ export async function createScreeningNarrative(input: ScreeningInput, config: Sc
     if (parsed.data.strengths.some((skill) => !matched.has(skill)) || parsed.data.gaps.some((skill) => !missing.has(skill))) {
       throw new Error("Ollama output referenced skills outside the supplied evidence.");
     }
-    return { provider: "ollama", ...parsed.data };
+    const summary = parsed.data.strengths.length
+      ? `Evidence-backed matches: ${parsed.data.strengths.join(", ")}. Missing listed requirements: ${parsed.data.gaps.join(", ") || "none"}.`
+      : `No evidence-backed strengths were selected. Missing listed requirements: ${parsed.data.gaps.join(", ") || "none"}.`;
+    return { provider: "ollama", summary, ...parsed.data };
   } catch (error) {
     return deterministicNarrative(input, error instanceof Error ? error.message.slice(0, 180) : "AI provider unavailable");
   }
