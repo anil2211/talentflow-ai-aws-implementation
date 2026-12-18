@@ -271,6 +271,32 @@ app.get("/api/v1/resumes", requireAuth, requireRole("CANDIDATE"), async (req, re
   } catch (error) { return next(error); }
 });
 
+app.get("/api/v1/candidates/me", requireAuth, requireRole("CANDIDATE"), async (req, res, next) => {
+  try {
+    const auth = (req as AuthenticatedRequest).auth!;
+    const candidate = await prisma.candidate.findUnique({
+      where: { userId: auth.userId },
+      select: { id: true, fullName: true, email: true, phone: true, location: true, skills: true, createdAt: true }
+    });
+    if (!candidate) return res.status(404).json({ error: "Candidate profile not found" });
+    return res.json({ data: candidate });
+  } catch (error) { return next(error); }
+});
+
+app.get("/api/v1/candidates/me/applications", requireAuth, requireRole("CANDIDATE"), async (req, res, next) => {
+  try {
+    const auth = (req as AuthenticatedRequest).auth!;
+    const candidate = await prisma.candidate.findUnique({ where: { userId: auth.userId }, select: { id: true } });
+    if (!candidate) return res.status(404).json({ error: "Candidate profile not found" });
+    const applications = await prisma.application.findMany({
+      where: { candidateId: candidate.id },
+      include: { job: { select: { id: true, title: true, department: true, location: true } } },
+      orderBy: { createdAt: "desc" }
+    });
+    return res.json({ data: applications });
+  } catch (error) { return next(error); }
+});
+
 app.get("/api/v1/candidates", requireAuth, requireRole("ADMIN", "RECRUITER"), async (req, res, next) => {
   try {
     const page = Math.max(1, Number(req.query.page) || 1);
