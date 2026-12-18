@@ -14,6 +14,11 @@ variable "vpc_cidr" {
   type    = string
   default = "10.40.0.0/16"
 }
+variable "resume_version_retention_days" {
+  description = "Days to retain noncurrent resume object versions."
+  type        = number
+  default     = 90
+}
 variable "tags" {
   type = map(string)
   default = {
