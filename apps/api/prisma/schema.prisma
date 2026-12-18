@@ -51,6 +51,13 @@ enum NotificationStatus {
   FAILED
 }
 
+enum ExtractionStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
 model User {
   id           String        @id @default(uuid()) @db.Uuid
   name         String
@@ -125,6 +132,10 @@ model Resume {
   scanAttempts Int          @default(0) @map("scan_attempts")
   scanStartedAt DateTime?   @map("scan_started_at")
   scanError    String?      @map("scan_error")
+  extractionStatus ExtractionStatus @default(PENDING) @map("extraction_status")
+  extractedData Json?        @map("extracted_data")
+  extractedAt   DateTime?    @map("extracted_at")
+  extractionError String?    @map("extraction_error")
   createdAt    DateTime  @default(now()) @map("created_at")
   candidate    Candidate @relation(fields: [candidateId], references: [id], onDelete: Cascade)
   @@unique([storageKey])
