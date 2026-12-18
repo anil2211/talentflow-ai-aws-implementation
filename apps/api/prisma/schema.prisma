@@ -30,7 +30,7 @@ enum ApplicationStatus {
   REJECTED
 }
 
-enum InterviewStatus {
+enum ResumeStatus {\n  PENDING_SCAN\n  AVAILABLE\n  REJECTED\n}\n\nenum InterviewStatus {
   SCHEDULED
   COMPLETED
   CANCELLED
