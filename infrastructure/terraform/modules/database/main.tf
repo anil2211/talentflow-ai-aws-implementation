@@ -1,21 +1,42 @@
-variable "name" { type = string }
-variable "vpc_id" { type = string }
-variable "subnet_ids" { type = list(string) }
-variable "allowed_security_group_ids" { type = list(string) }
-variable "database_name" { type = string }
-variable "username" { type = string }
+variable "name" {
+  type = string
+}
+
+variable "vpc_id" {
+  type = string
+}
+
+variable "subnet_ids" {
+  type = list(string)
+}
+
+variable "allowed_security_group_ids" {
+  type = list(string)
+}
+
+variable "database_name" {
+  type = string
+}
+
+variable "username" {
+  type = string
+}
+
 variable "instance_class" {
   type    = string
   default = "db.t4g.micro"
 }
+
 variable "allocated_storage" {
   type    = number
   default = 20
 }
+
 variable "backup_retention_days" {
   type    = number
   default = 7
 }
+
 variable "tags" {
   type    = map(string)
   default = {}
@@ -35,6 +56,7 @@ resource "aws_security_group" "database" {
 
   dynamic "ingress" {
     for_each = toset(var.allowed_security_group_ids)
+
     content {
       description     = "PostgreSQL from application security group"
       from_port       = 5432
@@ -79,7 +101,18 @@ resource "aws_db_instance" "this" {
   tags                        = var.tags
 }
 
-output "endpoint" { value = aws_db_instance.this.address }
-output "port" { value = aws_db_instance.this.port }
-output "security_group_id" { value = aws_security_group.database.id }
-output "master_user_secret_arn" { value = aws_db_instance.this.master_user_secret[0].secret_arn }
+output "endpoint" {
+  value = aws_db_instance.this.address
+}
+
+output "port" {
+  value = aws_db_instance.this.port
+}
+
+output "security_group_id" {
+  value = aws_security_group.database.id
+}
+
+output "master_user_secret_arn" {
+  value = aws_db_instance.this.master_user_secret[0].secret_arn
+}
