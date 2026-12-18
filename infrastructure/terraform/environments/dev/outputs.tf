@@ -87,3 +87,25 @@ output "ecs_task_execution_role_arn" {
 output "ecs_application_task_role_arn" {
   value = try(module.container_platform[0].application_task_role_arn, null)
 }
+
+output "ecs_task_security_group_id" {
+  value = try(module.container_platform[0].task_security_group_id, null)
+}
+output "ecs_api_task_definition_arn" {
+  value = try(module.container_platform[0].api_task_definition_arn, null)
+}
+output "ecs_web_task_definition_arn" {
+  value = try(module.container_platform[0].web_task_definition_arn, null)
+}
+output "ecs_worker_task_definition_arns" {
+  value = try(module.container_platform[0].worker_task_definition_arns, {})
+}
+output "ecs_api_service_name" {
+  value = try(module.container_platform[0].api_service_name, null)
+}
+output "ecs_web_service_name" {
+  value = try(module.container_platform[0].web_service_name, null)
+}
+output "ecs_worker_service_names" {
+  value = try(module.container_platform[0].worker_service_names, {})
+}

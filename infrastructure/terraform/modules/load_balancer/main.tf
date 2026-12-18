@@ -77,16 +77,59 @@ resource "aws_lb_target_group" "application" {
   }
 }
 
+resource "aws_lb_target_group" "web" {
+  name = substr("${var.name}-web", 0, 32)
+  port = 8080
+  protocol = "HTTP"
+  target_type = "ip"
+  vpc_id = var.vpc_id
+  tags = var.tags
+  health_check {
+    enabled = true
+    path = "/"
+    protocol = "HTTP"
+    matcher = "200"
+    interval = 30
+    healthy_threshold = 2
+    unhealthy_threshold = 3
+    timeout = 5
+  }
+}
 resource "aws_lb_listener" "https" {
   load_balancer_arn = aws_lb.application.arn
-  port              = 443
-  protocol          = "HTTPS"
-  ssl_policy        = "ELBSecurityPolicy-TLS13-1-2-2021-06"
-  certificate_arn   = var.certificate_arn
-
+  port = 443
+  protocol = "HTTPS"
+  ssl_policy = "ELBSecurityPolicy-TLS13-1-2-2021-06"
+  certificate_arn = var.certificate_arn
   default_action {
-    type             = "forward"
+    type = "forward"
+    target_group_arn = aws_lb_target_group.web.arn
+  }
+}
+resource "aws_lb_listener_rule" "api" {
+  listener_arn = aws_lb_listener.https.arn
+  priority = 100
+  action {
+    type = "forward"
     target_group_arn = aws_lb_target_group.application.arn
+  }
+  condition {
+    path_pattern {
+      values = ["/api/*"]
+    }
+  }
+}
+resource "aws_lb_listener_rule" "health" {
+  listener_arn = aws_lb_listener.https.arn
+  priority = 110
+  action {
+    type = "forward"
+    target_group_arn = aws_lb_target_group.application.arn
+  }
+  condition {
+    path_pattern {
+      values = ["/health"]
+    }
   }
 }
 
@@ -98,6 +141,7 @@ output "security_group_id" {
   value = aws_security_group.alb.id
 }
 
-output "target_group_arn" {
-  value = aws_lb_target_group.application.arn
-}
+output "target_group_arn" { value = aws_lb_target_group.application.arn }
+output "api_target_group_arn" { value = aws_lb_target_group.application.arn }
+output "web_target_group_arn" { value = aws_lb_target_group.web.arn }
+output "listener_arn" { value = aws_lb_listener.https.arn }

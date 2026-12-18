@@ -52,6 +52,24 @@ module "container_platform" {
   name              = "${var.project_name}-${var.environment}"
   resume_bucket_arn = module.storage.resume_bucket_arn
   queue_arns        = [module.messaging.resume_queue_arn, module.messaging.extraction_queue_arn, module.messaging.notification_queue_arn]
-  secret_arns       = var.container_secret_arns
-  tags              = var.tags
+  secret_arns = var.container_secret_arns
+  aws_region = var.aws_region
+  vpc_id = module.network.vpc_id
+  service_subnet_ids = module.network.public_subnet_ids
+  assign_public_ip = true
+  alb_security_group_id = try(module.load_balancer[0].security_group_id, "")
+  api_target_group_arn = try(module.load_balancer[0].api_target_group_arn, "")
+  web_target_group_arn = try(module.load_balancer[0].web_target_group_arn, "")
+  resume_bucket_name = module.storage.resume_bucket_name
+  queue_urls = {
+    SQS_RESUME_QUEUE_URL = module.messaging.resume_queue_url
+    SQS_EXTRACTION_QUEUE_URL = module.messaging.extraction_queue_url
+    SQS_NOTIFICATION_QUEUE_URL = module.messaging.notification_queue_url
+  }
+  secret_environment = var.container_secret_environment
+  web_origin = var.web_origins[0]
+  enable_ecs_services = var.enable_ecs_services
+  api_image_tag = var.api_image_tag
+  web_image_tag = var.web_image_tag
+  tags = var.tags
 }

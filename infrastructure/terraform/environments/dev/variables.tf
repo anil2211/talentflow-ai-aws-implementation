@@ -86,3 +86,26 @@ variable "container_secret_arns" {
   type        = list(string)
   default     = []
 }
+
+variable "enable_ecs_services" {
+  description = "Create running Fargate services; requires the optional ECS platform and HTTPS ALB."
+  type = bool
+  default = false
+  validation {
+    condition = !var.enable_ecs_services || (var.enable_container_platform && var.enable_public_alb)
+    error_message = "ECS services require both enable_container_platform and enable_public_alb."
+  }
+}
+variable "api_image_tag" {
+  type = string
+  default = "bootstrap"
+}
+variable "web_image_tag" {
+  type = string
+  default = "bootstrap"
+}
+variable "container_secret_environment" {
+  description = "Map task environment variable names to Secrets Manager ARN selectors."
+  type = map(string)
+  default = {}
+}
