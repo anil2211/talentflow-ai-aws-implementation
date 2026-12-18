@@ -74,5 +74,6 @@ export function validateResumeEvidence(text: string, evidence: ResumeEvidence): 
     && evidence.emails.every((email) => normalized.includes(email.toLocaleLowerCase()))
     && evidence.phones.every((phone) => normalized.includes(phone.toLocaleLowerCase()))
     && evidence.skillEvidence.every((item) => normalized.includes(item.evidence.toLocaleLowerCase())
-      && SKILL_CATALOG.includes(item.skill as typeof SKILL_CATALOG[number]));
+      && SKILL_CATALOG.includes(item.skill as typeof SKILL_CATALOG[number])
+      && item.evidence.toLocaleLowerCase() === item.skill.toLocaleLowerCase());
 }
