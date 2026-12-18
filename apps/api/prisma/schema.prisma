@@ -44,6 +44,13 @@ enum InterviewStatus {
   CANCELLED
 }
 
+enum NotificationStatus {
+  PENDING
+  PROCESSING
+  SENT
+  FAILED
+}
+
 model User {
   id           String        @id @default(uuid()) @db.Uuid
   name         String
@@ -151,4 +158,19 @@ model AuditLog {
   user       User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
   @@index([entityType, entityId, createdAt])
   @@map("audit_logs")
+}
+
+model EmailNotification {
+  id         String             @id @default(uuid()) @db.Uuid
+  eventType  String             @map("event_type")
+  recipient  String
+  subject    String
+  text       String             @db.Text
+  status     NotificationStatus @default(PENDING)
+  attempts   Int                @default(0)
+  lastError  String?            @map("last_error")
+  createdAt  DateTime           @default(now()) @map("created_at")
+  sentAt     DateTime?          @map("sent_at")
+  @@index([status, createdAt])
+  @@map("email_notifications")
 }
