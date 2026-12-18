@@ -12,6 +12,7 @@ import rateLimit from "express-rate-limit";
 import { Prisma, PrismaClient } from "@prisma/client";
 import { PrismaClientKnownRequestError } from "@prisma/client/runtime/library";
 import { calculateSkillMatch } from "./services/matching.js";
+import { createScreeningNarrative } from "./services/screening.js";
 import { z } from "zod";
 
 const app = express();
@@ -362,12 +363,19 @@ app.post("/api/v1/screening/match", requireAuth, requireRole("ADMIN", "RECRUITER
     ]);
     if (!job || !candidate) return res.status(404).json({ error: "Job or candidate not found" });
     const assessment = calculateSkillMatch(job.requirements, candidate.skills);
+    const narrative = await createScreeningNarrative({
+      jobTitle: job.title, requirements: job.requirements, candidateSkills: candidate.skills, assessment
+    });
     const application = await prisma.application.upsert({
       where: { jobId_candidateId: { jobId: job.id, candidateId: candidate.id } },
       create: { jobId: job.id, candidateId: candidate.id, status: "SCREENING", matchScore: assessment.score },
       update: { matchScore: assessment.score }
     });
-    return res.json({ data: { applicationId: application.id, candidate: { id: candidate.id, name: candidate.fullName }, job: { id: job.id, title: job.title }, assessment, disclaimer: "Deterministic skills overlap only. A recruiter must review context and make all hiring decisions." } });
+    return res.json({ data: {
+      applicationId: application.id, candidate: { id: candidate.id, name: candidate.fullName },
+      job: { id: job.id, title: job.title }, assessment, narrative,
+      disclaimer: "AI narrative is limited to declared skills and supplied evidence. The deterministic score is unchanged; a recruiter must review all context and make every hiring decision."
+    } });
   } catch (error) { return next(error); }
 });
 
