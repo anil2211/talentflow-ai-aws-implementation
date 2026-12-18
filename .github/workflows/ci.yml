@@ -40,9 +40,19 @@ jobs:
           curl --fail --retry 10 --retry-delay 2 --retry-connrefused http://localhost:5173/
       - name: Print Docker Compose logs on failure
         if: failure()
+        env:
+          JWT_SECRET: ci-only-secret-value-with-at-least-32-characters
+          ADMIN_PASSWORD: CI-Only-Password-2026!
+          POSTGRES_PASSWORD: ci-postgres-password
+          VITE_API_URL: http://localhost:3000
         run: docker compose logs --no-color
       - name: Stop local Docker stack
         if: always()
+        env:
+          JWT_SECRET: ci-only-secret-value-with-at-least-32-characters
+          ADMIN_PASSWORD: CI-Only-Password-2026!
+          POSTGRES_PASSWORD: ci-postgres-password
+          VITE_API_URL: http://localhost:3000
         run: docker compose down -v --remove-orphans
       - name: Build API container (no push)
         run: docker build -f apps/api/Dockerfile -t talentflow-api:ci .
