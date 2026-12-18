@@ -14,6 +14,7 @@ resource "aws_s3_bucket_public_access_block" "resumes" {
 
 resource "aws_s3_bucket_versioning" "resumes" {
   bucket = aws_s3_bucket.resumes.id
+
   versioning_configuration {
     status = "Enabled"
   }
@@ -21,6 +22,7 @@ resource "aws_s3_bucket_versioning" "resumes" {
 
 resource "aws_s3_bucket_server_side_encryption_configuration" "resumes" {
   bucket = aws_s3_bucket.resumes.id
+
   rule {
     apply_server_side_encryption_by_default {
       sse_algorithm = "AES256"
@@ -30,18 +32,24 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "resumes" {
 
 resource "aws_s3_bucket_lifecycle_configuration" "resumes" {
   bucket = aws_s3_bucket.resumes.id
+
   rule {
     id     = "abort-incomplete-multipart-uploads"
     status = "Enabled"
+
     filter {}
+
     abort_incomplete_multipart_upload {
       days_after_initiation = 7
     }
   }
+
   rule {
     id     = "expire-noncurrent-versions"
     status = "Enabled"
+
     filter {}
+
     noncurrent_version_expiration {
       noncurrent_days = var.noncurrent_version_expiration_days
     }
@@ -52,12 +60,15 @@ data "aws_iam_policy_document" "deny_insecure_transport" {
   statement {
     sid    = "DenyInsecureTransport"
     effect = "Deny"
+
     principals {
       type        = "*"
       identifiers = ["*"]
     }
+
     actions   = ["s3:*"]
     resources = [aws_s3_bucket.resumes.arn, "${aws_s3_bucket.resumes.arn}/*"]
+
     condition {
       test     = "Bool"
       variable = "aws:SecureTransport"
@@ -69,5 +80,6 @@ data "aws_iam_policy_document" "deny_insecure_transport" {
 resource "aws_s3_bucket_policy" "resumes" {
   bucket = aws_s3_bucket.resumes.id
   policy = data.aws_iam_policy_document.deny_insecure_transport.json
+
   depends_on = [aws_s3_bucket_public_access_block.resumes]
 }
