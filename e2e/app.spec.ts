@@ -105,18 +105,11 @@ for (const width of [320, 375, 768, 1024, 1440, 1920]) {
     await page.setViewportSize({ width, height: 900 });
     await mockCandidateApi(page);
     await page.goto("/");
-    await page.evaluate(() => {
-      localStorage.setItem("talentflow_token", "candidate-test-token");
-      localStorage.setItem("talentflow_user", JSON.stringify({
-        id: "b7b7e2c0-1f1a-4b2d-9d31-1c3a6a8f0001",
-        name: "Demo Candidate",
-        email: "candidate@example.test",
-        role: "CANDIDATE"
-      }));
-    });
-    await page.reload();
-    await expect.poll(() => page.evaluate(() => localStorage.getItem("talentflow_token"))).toBe("candidate-test-token");
+    await page.getByLabel("Email").fill(candidate.email);
+    await page.getByLabel("Password").fill("Candidate-Test-Password");
+    await page.getByRole("button", { name: "Sign in" }).click();
     await expect(page.getByRole("heading", { name: /welcome, demo candidate/i })).toBeVisible();
+    await expect(page.getByText(job.title)).toBeVisible();
     const dimensions = await page.evaluate(() => ({ viewport: document.documentElement.clientWidth, content: document.documentElement.scrollWidth }));
     expect(dimensions.content).toBeLessThanOrEqual(dimensions.viewport + 1);
   });
@@ -127,17 +120,9 @@ for (const width of [320, 375, 768, 1024, 1440, 1920]) {
     await page.setViewportSize({ width, height: 900 });
     await mockRecruiterApi(page);
     await page.goto("/");
-    await page.evaluate(() => {
-      localStorage.setItem("talentflow_token", "recruiter-test-token");
-      localStorage.setItem("talentflow_user", JSON.stringify({
-        id: "b7b7e2c0-1f1a-4b2d-9d31-1c3a6a8f0002",
-        name: "Demo Recruiter",
-        email: "recruiter@example.test",
-        role: "RECRUITER"
-      }));
-    });
-    await page.reload();
-    await expect.poll(() => page.evaluate(() => localStorage.getItem("talentflow_token"))).toBe("recruiter-test-token");
+    await page.getByLabel("Email").fill(recruiter.email);
+    await page.getByLabel("Password").fill("Recruiter-Test-Password");
+    await page.getByRole("button", { name: "Sign in" }).click();
     await expect(page.getByRole("heading", { name: "Good to see you, Demo" })).toBeVisible();
     const dimensions = await page.evaluate(() => ({ viewport: document.documentElement.clientWidth, content: document.documentElement.scrollWidth }));
     expect(dimensions.content).toBeLessThanOrEqual(dimensions.viewport + 1);
