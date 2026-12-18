@@ -3,6 +3,7 @@ import { GetObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { PrismaClient } from "@prisma/client";
 import { extractResumeText, extractStructuredEvidence, validateResumeEvidence } from "../services/resume-extraction.js";
 import { validateResumeFileSignature } from "../services/resume-security.js";
+import { runQueueConsumer } from "../services/queue-consumer.js";
 
 const prisma = new PrismaClient();
 const bucket = process.env.S3_RESUME_BUCKET;
@@ -62,16 +63,45 @@ async function runBatch(): Promise<void> {
   }
 }
 
+
+async function handleResumeExtractionEvent(resumeId: string): Promise<void> {
+  const item = await prisma.resume.findUnique({ where: { id: resumeId } });
+  if (!item || item.status !== "AVAILABLE" || item.extractionStatus !== "PENDING" || item.extractionAttempts >= maxAttempts) return;
+  const claimed = await prisma.resume.updateMany({
+    where: { id: resumeId, status: "AVAILABLE", extractionStatus: "PENDING", extractionAttempts: { lt: maxAttempts } },
+    data: { extractionStatus: "PROCESSING", extractionStartedAt: new Date(), extractionAttempts: { increment: 1 }, extractionError: null }
+  });
+  if (claimed.count !== 1) return;
+  const current = await prisma.resume.findUnique({ where: { id: resumeId } });
+  if (!current) return;
+  try {
+    await processResume(current);
+  } catch (error) {
+    const message = error instanceof Error ? error.message.slice(0, 1000) : "Unknown extraction error";
+    const attempts = current.extractionAttempts;
+    await prisma.resume.update({ where: { id: resumeId }, data: {
+      extractionStatus: attempts >= maxAttempts ? "FAILED" : "PENDING",
+      extractionStartedAt: null, extractionError: message
+    } });
+    throw error;
+  }
+}
+
 let stopping = false;
 async function shutdown(): Promise<void> {
   stopping = true;
+  controller.abort();
   await prisma.$disconnect();
   process.exit(0);
 }
+const controller = new AbortController();
 process.on("SIGINT", () => void shutdown());
 process.on("SIGTERM", () => void shutdown());
 
 console.info("TalentFlow resume extraction worker started.");
+if (process.env.SQS_EXTRACTION_QUEUE_URL) {
+  void runQueueConsumer({ queueUrl: process.env.SQS_EXTRACTION_QUEUE_URL, eventType: "resume.extraction.requested", handler: (event) => handleResumeExtractionEvent(event.aggregateId), signal: controller.signal });
+}
 while (!stopping) {
   try { await runBatch(); }
   catch (error) { console.error("Resume extraction batch failed:", error); }

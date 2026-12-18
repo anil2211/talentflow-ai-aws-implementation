@@ -4,6 +4,7 @@ import { PrismaClient } from "@prisma/client";
 import net from "node:net";
 import { parseClamAVResponse, validateResumeFileSignature } from "../services/resume-security.js";
 import { createQueueEvent, publishQueueEvent } from "../services/queue.js";
+import { runQueueConsumer } from "../services/queue-consumer.js";
 
 const prisma = new PrismaClient();
 const bucket = process.env.S3_RESUME_BUCKET;
@@ -162,16 +163,49 @@ async function runBatch(): Promise<void> {
   }
 }
 
+
+async function handleResumeScanEvent(resumeId: string): Promise<void> {
+  const item = await prisma.resume.findUnique({ where: { id: resumeId } });
+  if (!item || item.status !== "PENDING_SCAN" || item.scanAttempts >= maxAttempts) return;
+  if (item.scanNextAttemptAt && item.scanNextAttemptAt > new Date()) return;
+  const claim = await prisma.resume.updateMany({
+    where: { id: resumeId, status: "PENDING_SCAN", scanAttempts: { lt: maxAttempts },
+      OR: [{ scanNextAttemptAt: null }, { scanNextAttemptAt: { lte: new Date() } }] },
+    data: { status: "SCANNING", scanStartedAt: new Date(), scanAttempts: { increment: 1 }, scanError: null }
+  });
+  if (claim.count !== 1) return;
+  const claimed = await prisma.resume.findUnique({ where: { id: resumeId } });
+  if (!claimed) return;
+  try {
+    await processResume({ ...claimed, scanAttempts: claimed.scanAttempts });
+  } catch (error) {
+    const message = error instanceof Error ? error.message.slice(0, 1000) : "Unknown scanning error";
+    const attempts = claimed.scanAttempts;
+    await prisma.resume.update({ where: { id: resumeId }, data: {
+      status: attempts >= maxAttempts ? "SCAN_FAILED" : "PENDING_SCAN",
+      scanStartedAt: null,
+      scanNextAttemptAt: attempts >= maxAttempts ? null : new Date(Date.now() + Math.min(60 * 60_000, 30_000 * (2 ** Math.max(0, attempts - 1)))),
+      scanError: message
+    } });
+    throw error;
+  }
+}
+
 let stopping = false;
 async function shutdown(): Promise<void> {
   stopping = true;
+  controller.abort();
   await prisma.$disconnect();
   process.exit(0);
 }
+const controller = new AbortController();
 process.on("SIGINT", () => void shutdown());
 process.on("SIGTERM", () => void shutdown());
 
 console.info("TalentFlow resume security worker started.");
+if (process.env.SQS_RESUME_QUEUE_URL) {
+  void runQueueConsumer({ queueUrl: process.env.SQS_RESUME_QUEUE_URL, eventType: "resume.scan.requested", handler: (event) => handleResumeScanEvent(event.aggregateId), signal: controller.signal });
+}
 while (!stopping) {
   try { await runBatch(); }
   catch (error) { console.error("Resume scan batch failed:", error); }
