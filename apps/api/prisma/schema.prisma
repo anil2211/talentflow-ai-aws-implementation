@@ -32,6 +32,7 @@ enum ApplicationStatus {
 
 enum ResumeStatus {
   PENDING_SCAN
+  SCANNING
   AVAILABLE
   REJECTED
 }
@@ -113,6 +114,9 @@ model Resume {
   mimeType     String    @map("mime_type")
   sizeBytes    Int       @map("size_bytes")
   status       ResumeStatus @default(PENDING_SCAN)
+  scanAttempts Int          @default(0) @map("scan_attempts")
+  scanStartedAt DateTime?   @map("scan_started_at")
+  scanError    String?      @map("scan_error")
   createdAt    DateTime  @default(now()) @map("created_at")
   candidate    Candidate @relation(fields: [candidateId], references: [id], onDelete: Cascade)
   @@unique([storageKey])
