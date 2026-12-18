@@ -56,7 +56,8 @@ export function extractStructuredEvidence(text: string, parser: "pdfjs" | "mammo
     const escaped = skill.replace(/[|\\{}()[\]^$+*?.]/g, "\\$&");
     const pattern = "(^|[^a-z0-9+#])(" + escaped + ")(?=$|[^a-z0-9+#])";
     const match = new RegExp(pattern, "i").exec(text);
-    if (match) skillEvidence.push({ skill, evidence: match[2] });
+    const matchedSkill = match?.[2];
+    if (matchedSkill) skillEvidence.push({ skill, evidence: matchedSkill });
   }
   return {
     emails, phones, skills: skillEvidence.map((item) => item.skill),
