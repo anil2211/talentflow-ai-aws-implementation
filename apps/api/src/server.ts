@@ -14,6 +14,7 @@ import { PrismaClientKnownRequestError } from "@prisma/client/runtime/library";
 import { calculateSkillMatch } from "./services/matching.js";
 import { createScreeningNarrative } from "./services/screening.js";
 import { z } from "zod";
+import { createQueueEvent, publishQueueEvent } from "./services/queue.js";
 
 const app = express();
 const prisma = new PrismaClient();
@@ -272,6 +273,12 @@ app.post("/api/v1/resumes/confirm", requireAuth, requireRole("CANDIDATE"), async
     const object = await s3.send(new HeadObjectCommand({ Bucket: resumeBucket, Key: parsed.data.storageKey }));
     if (object.ContentLength !== parsed.data.sizeBytes || object.ContentType !== parsed.data.mimeType || object.Metadata?.candidateid !== candidate.id) return res.status(400).json({ error: "Uploaded object metadata does not match the submitted file details" });
     const resume = await prisma.resume.create({ data: { candidateId: candidate.id, storageKey: parsed.data.storageKey, originalName: parsed.data.fileName, mimeType: parsed.data.mimeType, sizeBytes: parsed.data.sizeBytes, status: "PENDING_SCAN" } });
+    try {
+      await publishQueueEvent(createQueueEvent("resume.scan.requested", resume.id));
+    } catch (queueError) {
+      // The database remains the durable source of truth; the legacy polling worker can recover this event.
+      console.error("Unable to publish resume scan event; database fallback remains active:", queueError);
+    }
     return res.status(201).json({ data: resume, message: "Resume received and held for security scanning." });
   } catch (error) {
     if (error instanceof PrismaClientKnownRequestError && error.code === "P2002") return res.status(409).json({ error: "This resume upload was already confirmed" });

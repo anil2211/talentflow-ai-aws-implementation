@@ -8,7 +8,7 @@
     "build": "prisma generate && tsc -p tsconfig.json",
     "typecheck": "prisma generate && tsc --noEmit -p tsconfig.json",
     "lint": "tsc --noEmit -p tsconfig.json",
-    "test": "tsx --test src/services/matching.test.ts src/services/resume-security.test.ts src/services/screening.test.ts src/services/resume-extraction.test.ts",
+    "test": "tsx --test src/services/matching.test.ts src/services/resume-security.test.ts src/services/screening.test.ts src/services/resume-extraction.test.ts src/services/queue.test.ts",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
@@ -31,7 +31,8 @@
     "@aws-sdk/s3-request-presigner": "^3.729.0",
     "nodemailer": "^6.10.1",
     "pdfjs-dist": "^4.10.38",
-    "mammoth": "^1.9.0"
+    "mammoth": "^1.9.0",
+    "@aws-sdk/client-sqs": "^3.729.0"
   },
   "devDependencies": {
     "@types/cors": "^2.8.17",
