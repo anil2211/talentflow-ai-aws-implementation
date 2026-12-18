@@ -44,3 +44,14 @@ module "load_balancer" {
   target_port       = 3000
   tags              = var.tags
 }
+
+module "container_platform" {
+  count  = var.enable_container_platform ? 1 : 0
+  source = "../../modules/container_platform"
+
+  name             = "${var.project_name}-${var.environment}"
+  resume_bucket_arn = module.storage.resume_bucket_arn
+  resume_queue_arn  = module.messaging.resume_queue_arn
+  secret_arns       = var.container_secret_arns
+  tags              = var.tags
+}

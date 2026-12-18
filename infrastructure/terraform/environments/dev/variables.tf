@@ -74,3 +74,15 @@ variable "acm_certificate_arn" {
     error_message = "Provide a valid ACM certificate ARN before enabling the public ALB."
   }
 }
+
+variable "enable_container_platform" {
+  description = "Create optional ECR repositories, ECS cluster, and scoped IAM roles. Disabled by default; no deployment is performed."
+  type        = bool
+  default     = false
+}
+
+variable "container_secret_arns" {
+  description = "Exact Secrets Manager ARNs permitted to the ECS application task role."
+  type        = list(string)
+  default     = []
+}

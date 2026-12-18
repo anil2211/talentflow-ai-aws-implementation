@@ -44,3 +44,26 @@ output "application_target_group_arn" {
   description = "Application target group ARN for the future ECS/EC2 service."
   value       = try(module.load_balancer[0].target_group_arn, null)
 }
+
+output "ecs_cluster_arn" {
+  description = "Optional ECS cluster ARN; null while the container platform is disabled."
+  value       = try(module.container_platform[0].ecs_cluster_arn, null)
+}
+
+output "api_ecr_repository_url" {
+  description = "Optional API ECR repository URL; null while the container platform is disabled."
+  value       = try(module.container_platform[0].api_repository_url, null)
+}
+
+output "web_ecr_repository_url" {
+  description = "Optional web ECR repository URL; null while the container platform is disabled."
+  value       = try(module.container_platform[0].web_repository_url, null)
+}
+
+output "ecs_task_execution_role_arn" {
+  value = try(module.container_platform[0].task_execution_role_arn, null)
+}
+
+output "ecs_application_task_role_arn" {
+  value = try(module.container_platform[0].application_task_role_arn, null)
+}
