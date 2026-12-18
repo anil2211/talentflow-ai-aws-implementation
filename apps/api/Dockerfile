@@ -32,6 +32,7 @@ COPY --from=build --chown=node:node /workspace/apps/api/package.json ./apps/api/
 COPY --from=build --chown=node:node /workspace/apps/web/package.json ./apps/web/package.json
 COPY --from=build --chown=node:node /workspace/apps/api/prisma ./apps/api/prisma
 COPY --from=build --chown=node:node /workspace/apps/api/dist ./apps/api/dist
+COPY --from=build --chown=node:node /workspace/apps/api/src ./apps/api/src
 
 USER node
 EXPOSE 3000
