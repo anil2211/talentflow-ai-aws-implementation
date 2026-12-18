@@ -102,7 +102,7 @@ variable "web_desired_count" {
 }
 variable "worker_desired_counts" {
   type = map(number)
-  default = { resume_scan = 1, resume_extraction = 1, notification = 1 }
+  default = { resume_scan = 0, resume_extraction = 0, notification = 0 }
 }
 variable "log_retention_days" {
   type = number
