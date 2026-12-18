@@ -52,7 +52,7 @@ API readiness: http://localhost:3000/health
 | GET | `/api/v1/jobs` | List open jobs |
 | POST | `/api/v1/jobs` | Create a job |
 | POST | `/api/v1/applications` | Submit a candidate application |
-| GET | `/api/v1/candidates` | Paginated candidate directory |
+| POST | `/api/v1/resumes/upload-url` | Candidate-owned presigned S3 upload URL (PDF/DOCX, max 10 MB) |\n| POST | `/api/v1/resumes/confirm` | Verify uploaded object and record it as PENDING_SCAN |\n| GET | `/api/v1/resumes` | Candidate's resume metadata and scan state |\n| GET | `/api/v1/candidates` | Paginated candidate directory |
 | GET | `/api/v1/interviews` | Upcoming scheduled interviews |
 | POST | `/api/v1/interviews` | Schedule an interview |\n| POST | `/api/v1/screening/match` | Deterministic skill-overlap assessment for recruiters |
 | GET | `/api/v1/analytics/overview` | Recruitment overview counts |
@@ -60,9 +60,9 @@ API readiness: http://localhost:3000/health
 ## Security and production readiness
 
 - Configure a restrictive `WEB_ORIGIN` allowlist and strong secrets through the hosting provider's secret manager.
-- Recruiter endpoints require a JWT with ADMIN or RECRUITER role. Candidate self-registration only creates CANDIDATE accounts. Bootstrap an administrator using ADMIN_NAME, ADMIN_EMAIL and ADMIN_PASSWORD in a protected environment, then run the seed command.\n- Configure JWT_SECRET with at least 32 random characters. The current API foundation does **not yet include production resume storage, malware scanning, AI screening, email delivery or full audit-event coverage**. Do not expose the application as production-ready until those controls are implemented and reviewed.
+- Recruiter endpoints require a JWT with ADMIN or RECRUITER role. Candidate self-registration only creates CANDIDATE accounts. Bootstrap an administrator using ADMIN_NAME, ADMIN_EMAIL and ADMIN_PASSWORD in a protected environment, then run the seed command.\n- Configure JWT_SECRET with at least 32 random characters. The current API foundation does **not yet include malware scanning, production AI screening, email delivery or full audit-event coverage**. Do not expose the application as production-ready until those controls are implemented and reviewed.
 - Resume files and real candidate data must never be committed to Git.
-- Add S3 private bucket policies, encryption, lifecycle rules and malware scanning before enabling resume uploads.
+- Resume uploads use short-lived presigned S3 URLs and are recorded as `PENDING_SCAN`. A malware-scanning/quarantine-release worker is not implemented yet; never make these files downloadable or available to recruiters until a scanner marks them safe.
 - Review Terraform plans and AWS pricing before applying infrastructure. RDS, NAT Gateway, ALB, EC2 and data transfer can incur charges.
 - Never run `terraform apply` or `terraform destroy` without explicit approval.
 
