@@ -91,7 +91,7 @@ test("recruiter can sign in and navigate to job openings", async ({ page }) => {
   await page.getByLabel("Email").fill(recruiter.email);
   await page.getByLabel("Password").fill("Recruiter-Test-Password");
   await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByRole("heading", { name: "Recruitment overview" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Good to see you, Demo" })).toBeVisible();
   await expect(page.getByText(job.title)).toBeVisible();
   await page.getByRole("button", { name: "Job openings" }).click();
   await expect(page.getByRole("heading", { name: "Job openings" })).toBeVisible();
@@ -101,10 +101,15 @@ for (const width of [320, 375, 768, 1024, 1440, 1920]) {
   test("candidate portal responsive layout at " + width + "px", async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await mockCandidateApi(page);
-    await page.addInitScript(({ user }) => {
+    await page.addInitScript(() => {
       localStorage.setItem("talentflow_token", "candidate-test-token");
-      localStorage.setItem("talentflow_user", JSON.stringify(user));
-    }, { user: candidate });
+      localStorage.setItem("talentflow_user", JSON.stringify({
+        id: "b7b7e2c0-1f1a-4b2d-9d31-1c3a6a8f0001",
+        name: "Demo Candidate",
+        email: "candidate@example.test",
+        role: "CANDIDATE"
+      }));
+    });
     await page.goto("/");
     await expect(page.getByRole("heading", { name: /welcome, demo candidate/i })).toBeVisible();
     const dimensions = await page.evaluate(() => ({ viewport: document.documentElement.clientWidth, content: document.documentElement.scrollWidth }));
@@ -116,10 +121,15 @@ for (const width of [320, 375, 768, 1024, 1440, 1920]) {
   test("recruiter workspace responsive layout at " + width + "px", async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await mockRecruiterApi(page);
-    await page.addInitScript(({ user }) => {
+    await page.addInitScript(() => {
       localStorage.setItem("talentflow_token", "recruiter-test-token");
-      localStorage.setItem("talentflow_user", JSON.stringify(user));
-    }, { user: recruiter });
+      localStorage.setItem("talentflow_user", JSON.stringify({
+        id: "b7b7e2c0-1f1a-4b2d-9d31-1c3a6a8f0002",
+        name: "Demo Recruiter",
+        email: "recruiter@example.test",
+        role: "RECRUITER"
+      }));
+    });
     await page.goto("/");
     await expect(page.getByRole("heading", { name: "Recruitment overview" })).toBeVisible();
     const dimensions = await page.evaluate(() => ({ viewport: document.documentElement.clientWidth, content: document.documentElement.scrollWidth }));
