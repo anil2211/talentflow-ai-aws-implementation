@@ -83,7 +83,9 @@ async function processResume(resume: { id: string; candidateId: string; storageK
       status: "REJECTED", scanStartedAt: null,
       scanError: `Malware detected: ${result.signature ?? "unknown signature"}`
     } });
-    await prisma.auditLog.create({ data: { action: "RESUME_REJECTED_MALWARE", entityType: "RESUME", entityId: resume.id, metadata: { signature: result.signature ?? "unknown" } } });
+    try {
+      await prisma.auditLog.create({ data: { action: "RESUME_REJECTED_MALWARE", entityType: "RESUME", entityId: resume.id, metadata: { signature: result.signature ?? "unknown" } } });
+    } catch (error) { console.error("Unable to write malware rejection audit event:", error); }
     return;
   }
 
@@ -97,8 +99,11 @@ async function processResume(resume: { id: string; candidateId: string; storageK
   await prisma.resume.update({ where: { id: resume.id }, data: {
     storageKey: safeKey, status: "AVAILABLE", scanStartedAt: null, scanError: null
   } });
-  await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: resume.storageKey }));
-  await prisma.auditLog.create({ data: { action: "RESUME_SCAN_CLEAN", entityType: "RESUME", entityId: resume.id, metadata: { storageKey: safeKey, engine: "ClamAV" } } });
+  try { await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: resume.storageKey })); }
+  catch (error) { console.error("Clean resume was released but quarantine cleanup failed:", error); }
+  try {
+    await prisma.auditLog.create({ data: { action: "RESUME_SCAN_CLEAN", entityType: "RESUME", entityId: resume.id, metadata: { storageKey: safeKey, engine: "ClamAV" } } });
+  } catch (error) { console.error("Unable to write clean resume audit event:", error); }
 }
 
 async function runBatch(): Promise<void> {
