@@ -56,7 +56,7 @@ API readiness: http://localhost:3000/health
 | POST | `/api/v1/users/recruiters` | Admin provisions a recruiter account |
 | GET | `/api/v1/applications` | Recruiter application pipeline |
 | PATCH | `/api/v1/applications/:id/status` | Update application stage and write audit event |
-| POST | `/api/v1/applications` | Submit an application as the authenticated candidate; identity is derived from the JWT |\n| GET | `/api/v1/candidates/me` | Candidate's own profile |\n| GET | `/api/v1/candidates/me/applications` | Candidate's own application history |
+| POST | `/api/v1/applications` | Submit an application as the authenticated candidate; identity is derived from the JWT |\n| GET | `/api/v1/candidates/me` | Candidate's own profile |\n| PATCH | `/api/v1/candidates/me` | Update candidate profile and write an audit event |\n| GET | `/api/v1/candidates/me/applications` | Candidate's own application history |
 | POST | `/api/v1/resumes/upload-url` | Candidate-owned presigned S3 upload URL (PDF/DOCX, max 10 MB) |
 | POST | `/api/v1/resumes/confirm` | Verify uploaded object and record it as PENDING_SCAN |
 | GET | `/api/v1/resumes` | Candidate's resume metadata and scan state |
