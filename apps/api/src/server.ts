@@ -379,6 +379,8 @@ app.post("/api/v1/interviews", requireAuth, requireRole("ADMIN", "RECRUITER"), a
   if (parsed.data.scheduledAt <= new Date()) return res.status(400).json({ error: "Interview must be scheduled in the future" });
   try {
     const interview = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+      const applicationExists = await tx.application.findUnique({ where: { id: parsed.data.applicationId }, select: { id: true } });
+      if (!applicationExists) return null;
       const created = await tx.interview.create({
         data: parsed.data,
         include: { application: { include: { candidate: { select: { email: true } }, job: { select: { title: true } } } } }
@@ -394,6 +396,7 @@ app.post("/api/v1/interviews", requireAuth, requireRole("ADMIN", "RECRUITER"), a
       } });
       return created;
     });
+    if (!interview) return res.status(404).json({ error: "Application not found" });
     return res.status(201).json({ data: interview });
   } catch (error) { return next(error); }
 });
