@@ -28,6 +28,7 @@ async function mockCandidateApi(page: Page) {
     const url = new URL(route.request().url());
     const method = route.request().method();
     const path = url.pathname;
+    console.log("[mock-api]", method, path);
     if (path.endsWith("/auth/register") && method === "POST") {
       return route.fulfill({ status: 201, json: { data: { user: candidate, token: "candidate-test-token" } } });
     }
@@ -111,6 +112,7 @@ for (const width of [320, 375, 768, 1024, 1440, 1920]) {
       }));
     });
     await page.goto("/");
+    await expect.poll(() => page.evaluate(() => localStorage.getItem("talentflow_token"))).toBe("candidate-test-token");
     await expect(page.getByRole("heading", { name: /welcome, demo candidate/i })).toBeVisible();
     const dimensions = await page.evaluate(() => ({ viewport: document.documentElement.clientWidth, content: document.documentElement.scrollWidth }));
     expect(dimensions.content).toBeLessThanOrEqual(dimensions.viewport + 1);
@@ -131,7 +133,8 @@ for (const width of [320, 375, 768, 1024, 1440, 1920]) {
       }));
     });
     await page.goto("/");
-    await expect(page.getByRole("heading", { name: "Recruitment overview" })).toBeVisible();
+    await expect.poll(() => page.evaluate(() => localStorage.getItem("talentflow_token"))).toBe("recruiter-test-token");
+    await expect(page.getByRole("heading", { name: "Good to see you, Demo" })).toBeVisible();
     const dimensions = await page.evaluate(() => ({ viewport: document.documentElement.clientWidth, content: document.documentElement.scrollWidth }));
     expect(dimensions.content).toBeLessThanOrEqual(dimensions.viewport + 1);
   });
