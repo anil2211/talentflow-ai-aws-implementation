@@ -3,6 +3,7 @@ import { CopyObjectCommand, DeleteObjectCommand, GetObjectCommand, S3Client } fr
 import { PrismaClient } from "@prisma/client";
 import net from "node:net";
 import { parseClamAVResponse, validateResumeFileSignature } from "../services/resume-security.js";
+import { createQueueEvent, publishQueueEvent } from "../services/queue.js";
 
 const prisma = new PrismaClient();
 const bucket = process.env.S3_RESUME_BUCKET;
@@ -116,6 +117,12 @@ async function processResume(resume: { id: string; candidateId: string; storageK
   await prisma.resume.update({ where: { id: resume.id }, data: {
     storageKey: safeKey, status: "AVAILABLE", scanStartedAt: null, scanNextAttemptAt: null, scanError: null
   } });
+  try {
+    await publishQueueEvent(createQueueEvent("resume.extraction.requested", resume.id));
+  } catch (queueError) {
+    // Extraction's database claim loop remains the recovery path until the SQS consumer is enabled.
+    console.error("Unable to publish resume extraction event; database fallback remains active:", queueError);
+  }
   try { await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: resume.storageKey })); }
   catch (error) { console.error("Clean resume was released but quarantine cleanup failed:", error); }
   try {
