@@ -1,0 +1,48 @@
+# Container build and runtime guide
+
+The repository provides separate production container images for the API and web client. Build context is the repository root so pnpm workspace packages resolve consistently.
+
+## Build images locally
+
+```bash
+docker build -f apps/api/Dockerfile -t talentflow-api:local .
+docker build -f apps/web/Dockerfile -t talentflow-web:local .
+```
+
+The web build accepts `VITE_API_URL`. Leave it empty when the browser should call the API on the same origin, or provide the public API origin (for example, `https://api.example.com`) when the API is hosted separately. Rebuild the web image after changing this build-time value.
+
+## API runtime configuration
+
+The API container listens on port 3000. Configure these values through the runtime environment or a secret manager; do not bake secrets into image layers:
+
+- `DATABASE_URL`: PostgreSQL connection string.
+- `JWT_SECRET`: random secret of at least 32 characters.
+- `WEB_ORIGIN`: comma-separated browser origins allowed by CORS.
+- `AWS_REGION`: AWS region, defaulting in the application to `ap-south-1`.
+- `S3_RESUME_BUCKET`: private resume bucket name.
+- `AI_PROVIDER` and Ollama settings: optional screening narrative provider configuration.
+- SMTP settings: required only when running the notification worker.
+
+The API `/health` endpoint checks database connectivity and returns HTTP 503 when the database is unavailable. Configure the compute platform health check against this endpoint and allow the task security group to receive traffic only from the load balancer security group.
+
+## Worker processes
+
+The API image is not a worker supervisor. Run the existing worker entry points as separate tasks/processes with the same application image and narrowly scoped IAM permissions:
+
+- `pnpm --filter @talentflow/api worker:resume-scan`
+- `pnpm --filter @talentflow/api worker:resume-extract`
+- `pnpm --filter @talentflow/api worker:notifications`
+
+The runtime image currently includes workspace dependencies and Prisma CLI so these commands can be invoked from a task override. ClamAV must be reachable by the resume-scan worker using its configured scanner endpoint. SMTP credentials and S3 access must be supplied only to the workers that need them.
+
+**Important:** workers currently poll PostgreSQL; Terraform's SQS queue is provisioned but is not yet connected to worker producers/consumers. Do not claim event-driven SQS processing until that integration and its retry/idempotency tests are complete.
+
+## Security and deployment boundaries
+
+- Both images run as non-root users.
+- The web container uses an unprivileged Nginx image on port 8080 and supports SPA route fallback.
+- Do not pass secrets through Docker build arguments. The web API URL is public configuration, not a secret.
+- Pin base images by digest before a controlled production release and enable image vulnerability scanning in the registry.
+- Apply database migrations as a one-off deployment task before shifting API traffic; do not run migrations independently in every API replica.
+- Use private subnets for API and worker tasks. Provide controlled egress through VPC endpoints or an explicitly cost-reviewed NAT design.
+- The Terraform environment has not been applied. Image builds and CI do not create AWS resources.
