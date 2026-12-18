@@ -32,3 +32,40 @@ variable "web_origins" {
   type        = list(string)
   default     = ["http://localhost:5173"]
 }
+
+variable "enable_managed_database" {
+  description = "Enable the paid private RDS PostgreSQL instance. Disabled by default."
+  type        = bool
+  default     = false
+}
+
+variable "database_name" {
+  type    = string
+  default = "talentflow"
+}
+
+variable "database_username" {
+  type    = string
+  default = "talentflow_admin"
+}
+
+variable "database_password" {
+  description = "Sensitive database password. Required only when enable_managed_database is true."
+  type        = string
+  sensitive   = true
+  default     = ""
+  validation {
+    condition     = !var.enable_managed_database || length(var.database_password) >= 16
+    error_message = "Set a database password with at least 16 characters before enabling RDS."
+  }
+}
+
+variable "app_security_group_ids" {
+  description = "Application security group IDs permitted to connect to PostgreSQL."
+  type        = list(string)
+  default     = []
+  validation {
+    condition     = !var.enable_managed_database || length(var.app_security_group_ids) > 0
+    error_message = "Provide at least one application security group ID before enabling RDS."
+  }
+}
