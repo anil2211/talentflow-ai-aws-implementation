@@ -1,5 +1,8 @@
 import "dotenv/config";
 import cors from "cors";
+import bcrypt from "bcryptjs";
+import jwt from "jsonwebtoken";
+import type { RequestHandler } from "express";
 import express, { type ErrorRequestHandler } from "express";
 import helmet from "helmet";
 import rateLimit from "express-rate-limit";
@@ -9,6 +12,7 @@ import { z } from "zod";
 const app = express();
 const prisma = new PrismaClient();
 const port = Number(process.env.PORT ?? 3000);
+const jwtSecret = process.env.JWT_SECRET;
 const allowedOrigins = (process.env.WEB_ORIGIN ?? "http://localhost:5173")
   .split(",").map((origin) => origin.trim()).filter(Boolean);
 
@@ -39,12 +43,67 @@ const applicationSchema = z.object({
   skills: z.array(z.string().trim().min(1).max(60)).max(50).default([]),
   coverLetter: z.string().trim().max(10_000).optional()
 });
+const registerSchema = z.object({ name: z.string().trim().min(2).max(120), email: z.string().trim().email().max(254).transform((value) => value.toLowerCase()), password: z.string().min(12).max(128) });
+const loginSchema = z.object({ email: z.string().trim().email().transform((value) => value.toLowerCase()), password: z.string().min(1).max(128) });
 const interviewSchema = z.object({
   applicationId: z.string().uuid(),
   scheduledAt: z.coerce.date(),
   durationMins: z.number().int().min(15).max(240).default(45),
   interviewer: z.string().trim().min(2).max(120),
   meetingUrl: z.string().url().optional()
+});
+
+
+type AuthenticatedRequest = express.Request & { auth?: { userId: string; role: "ADMIN" | "RECRUITER" | "CANDIDATE" } };
+const requireAuth: RequestHandler = (req, res, next) => {
+  if (!jwtSecret || jwtSecret.length < 32) return res.status(503).json({ error: "Authentication is not configured securely" });
+  const header = req.header("authorization");
+  const token = header?.startsWith("Bearer ") ? header.slice(7) : "";
+  if (!token) return res.status(401).json({ error: "Authentication required" });
+  try {
+    const payload = jwt.verify(token, jwtSecret) as jwt.JwtPayload;
+    if (typeof payload.sub !== "string" || !["ADMIN", "RECRUITER", "CANDIDATE"].includes(String(payload.role))) {
+      return res.status(401).json({ error: "Invalid authentication token" });
+    }
+    (req as AuthenticatedRequest).auth = { userId: payload.sub, role: payload.role as "ADMIN" | "RECRUITER" | "CANDIDATE" };
+    return next();
+  } catch {
+    return res.status(401).json({ error: "Invalid or expired authentication token" });
+  }
+};
+const requireRole = (...roles: Array<"ADMIN" | "RECRUITER" | "CANDIDATE">): RequestHandler => (req, res, next) => {
+  const auth = (req as AuthenticatedRequest).auth;
+  if (!auth) return res.status(401).json({ error: "Authentication required" });
+  if (!roles.includes(auth.role)) return res.status(403).json({ error: "Insufficient permissions" });
+  return next();
+};
+
+app.post("/api/v1/auth/register", async (req, res, next) => {
+  const parsed = registerSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: "Invalid registration details", details: parsed.error.flatten() });
+  if (!jwtSecret || jwtSecret.length < 32) return res.status(503).json({ error: "Authentication is not configured securely" });
+  try {
+    const passwordHash = await bcrypt.hash(parsed.data.password, 12);
+    const user = await prisma.user.create({ data: { name: parsed.data.name, email: parsed.data.email, passwordHash, role: "CANDIDATE" } });
+    await prisma.candidate.create({ data: { userId: user.id, fullName: user.name, email: user.email } });
+    const token = jwt.sign({ role: user.role }, jwtSecret, { subject: user.id, expiresIn: "8h" });
+    return res.status(201).json({ data: { user: { id: user.id, name: user.name, email: user.email, role: user.role }, token } });
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") return res.status(409).json({ error: "An account with this email already exists" });
+    return next(error);
+  }
+});
+
+app.post("/api/v1/auth/login", async (req, res, next) => {
+  const parsed = loginSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: "Invalid login details" });
+  if (!jwtSecret || jwtSecret.length < 32) return res.status(503).json({ error: "Authentication is not configured securely" });
+  try {
+    const user = await prisma.user.findUnique({ where: { email: parsed.data.email } });
+    if (!user || !(await bcrypt.compare(parsed.data.password, user.passwordHash))) return res.status(401).json({ error: "Email or password is incorrect" });
+    const token = jwt.sign({ role: user.role }, jwtSecret, { subject: user.id, expiresIn: "8h" });
+    return res.json({ data: { user: { id: user.id, name: user.name, email: user.email, role: user.role }, token } });
+  } catch (error) { return next(error); }
 });
 
 app.get("/health", async (_req, res) => {
@@ -71,7 +130,7 @@ app.get("/api/v1/jobs", async (req, res, next) => {
   } catch (error) { return next(error); }
 });
 
-app.post("/api/v1/jobs", async (req, res, next) => {
+app.post("/api/v1/jobs", requireAuth, requireRole("ADMIN", "RECRUITER"), async (req, res, next) => {
   const parsed = jobCreateSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "Invalid job details", details: parsed.error.flatten() });
   try {
@@ -107,7 +166,7 @@ app.post("/api/v1/applications", async (req, res, next) => {
   }
 });
 
-app.get("/api/v1/candidates", async (req, res, next) => {
+app.get("/api/v1/candidates", requireAuth, requireRole("ADMIN", "RECRUITER"), async (req, res, next) => {
   try {
     const page = Math.max(1, Number(req.query.page) || 1);
     const pageSize = Math.min(50, Math.max(1, Number(req.query.pageSize) || 20));
@@ -119,7 +178,7 @@ app.get("/api/v1/candidates", async (req, res, next) => {
   } catch (error) { return next(error); }
 });
 
-app.get("/api/v1/interviews", async (req, res, next) => {
+app.get("/api/v1/interviews", requireAuth, requireRole("ADMIN", "RECRUITER"), async (req, res, next) => {
   try {
     const interviews = await prisma.interview.findMany({
       where: { status: "SCHEDULED", scheduledAt: { gte: new Date() } },
@@ -130,7 +189,7 @@ app.get("/api/v1/interviews", async (req, res, next) => {
   } catch (error) { return next(error); }
 });
 
-app.post("/api/v1/interviews", async (req, res, next) => {
+app.post("/api/v1/interviews", requireAuth, requireRole("ADMIN", "RECRUITER"), async (req, res, next) => {
   const parsed = interviewSchema.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "Invalid interview details", details: parsed.error.flatten() });
   if (parsed.data.scheduledAt <= new Date()) return res.status(400).json({ error: "Interview must be scheduled in the future" });
@@ -140,7 +199,7 @@ app.post("/api/v1/interviews", async (req, res, next) => {
   } catch (error) { return next(error); }
 });
 
-app.get("/api/v1/analytics/overview", async (_req, res, next) => {
+app.get("/api/v1/analytics/overview", requireAuth, requireRole("ADMIN", "RECRUITER"), async (_req, res, next) => {
   try {
     const [openJobs, candidates, applications, scheduledInterviews, hires] = await Promise.all([
       prisma.job.count({ where: { status: "OPEN" } }),
