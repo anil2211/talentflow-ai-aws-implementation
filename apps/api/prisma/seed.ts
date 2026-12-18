@@ -1,4 +1,5 @@
 import { PrismaClient } from "@prisma/client";
+import bcrypt from "bcryptjs";
 
 const prisma = new PrismaClient();
 const jobs = [
@@ -8,6 +9,13 @@ const jobs = [
 ];
 async function main() {
   for (const job of jobs) await prisma.job.upsert({ where: { id: job.id }, update: job, create: job });
+  const adminEmail = process.env.ADMIN_EMAIL?.trim().toLowerCase();
+  const adminPassword = process.env.ADMIN_PASSWORD;
+  if (adminEmail && adminPassword && adminPassword.length >= 12) {
+    const passwordHash = await bcrypt.hash(adminPassword, 12);
+    await prisma.user.upsert({ where: { email: adminEmail }, update: { passwordHash, role: "ADMIN" }, create: { name: process.env.ADMIN_NAME ?? "Workspace Admin", email: adminEmail, passwordHash, role: "ADMIN" } });
+    console.log("Configured the workspace administrator account from environment variables.");
+  }
   console.log(`Seeded ${jobs.length} sample job openings.`);
 }
 main().catch((error) => { console.error(error); process.exitCode = 1; }).finally(async () => prisma.$disconnect());
