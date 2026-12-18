@@ -67,7 +67,8 @@ async function mockRecruiterApi(page: Page) {
 }
 
 test("candidate can register and reach the candidate portal", async ({ page }) => {
-  page.on("request", (request) => { if (request.url().includes("/api/v1/jobs")) console.log("[jobs-request]", request.url()); });\n  page.on("response", async (response) => {
+  page.on("request", (request) => { if (request.url().includes("/api/v1/jobs")) console.log("[jobs-request]", request.url()); });
+  page.on("response", async (response) => {
     if (response.url().includes("/api/v1/jobs")) {
       console.log("[jobs-response]", response.status(), await response.text());
     }
