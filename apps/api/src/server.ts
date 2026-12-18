@@ -51,6 +51,8 @@ const applicationSchema = z.object({
   coverLetter: z.string().trim().max(10_000).optional()
 });
 const registerSchema = z.object({ name: z.string().trim().min(2).max(120), email: z.string().trim().email().max(254).transform((value) => value.toLowerCase()), password: z.string().min(12).max(128) });
+const recruiterCreateSchema = z.object({ name: z.string().trim().min(2).max(120), email: z.string().trim().email().transform((value) => value.toLowerCase()), password: z.string().min(12).max(128) });
+const applicationStatusSchema = z.object({ status: z.enum(["RECEIVED", "SCREENING", "SHORTLISTED", "INTERVIEW", "OFFER", "HIRED", "REJECTED"]) });
 const loginSchema = z.object({ email: z.string().trim().email().transform((value) => value.toLowerCase()), password: z.string().min(1).max(128) });
 const resumeUploadSchema = z.object({ fileName: z.string().trim().min(1).max(180), mimeType: z.enum(["application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"]), sizeBytes: z.number().int().positive().max(10 * 1024 * 1024) });
 const resumeConfirmSchema = resumeUploadSchema.extend({ storageKey: z.string().min(1).max(500) });
@@ -137,6 +139,51 @@ app.get("/api/v1/jobs", async (req, res, next) => {
     });
     return res.json({ data: jobs.map(({ _count, ...job }) => ({ ...job, applicants: _count.applications })) });
   } catch (error) { return next(error); }
+});
+
+
+app.post("/api/v1/users/recruiters", requireAuth, requireRole("ADMIN"), async (req, res, next) => {
+  const parsed = recruiterCreateSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: "Invalid recruiter details", details: parsed.error.flatten() });
+  try {
+    const passwordHash = await bcrypt.hash(parsed.data.password, 12);
+    const user = await prisma.user.create({ data: { name: parsed.data.name, email: parsed.data.email, passwordHash, role: "RECRUITER" }, select: { id: true, name: true, email: true, role: true, createdAt: true } });
+    return res.status(201).json({ data: user });
+  } catch (error) {
+    if (error instanceof PrismaClientKnownRequestError && error.code === "P2002") return res.status(409).json({ error: "An account with this email already exists" });
+    return next(error);
+  }
+});
+
+app.get("/api/v1/applications", requireAuth, requireRole("ADMIN", "RECRUITER"), async (req, res, next) => {
+  try {
+    const status = req.query.status ? z.enum(["RECEIVED", "SCREENING", "SHORTLISTED", "INTERVIEW", "OFFER", "HIRED", "REJECTED"]).safeParse(req.query.status) : null;
+    if (status && !status.success) return res.status(400).json({ error: "Invalid application status filter" });
+    const applications = await prisma.application.findMany({
+      where: status?.success ? { status: status.data } : undefined,
+      include: { candidate: { select: { id: true, fullName: true, email: true, skills: true } }, job: { select: { id: true, title: true, department: true } }, interviews: true },
+      orderBy: { createdAt: "desc" }, take: 100
+    });
+    return res.json({ data: applications });
+  } catch (error) { return next(error); }
+});
+
+app.patch("/api/v1/applications/:id/status", requireAuth, requireRole("ADMIN", "RECRUITER"), async (req, res, next) => {
+  const id = z.string().uuid().safeParse(req.params.id);
+  const parsed = applicationStatusSchema.safeParse(req.body);
+  if (!id.success || !parsed.success) return res.status(400).json({ error: "Invalid application ID or status" });
+  try {
+    const auth = (req as AuthenticatedRequest).auth!;
+    const updated = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+      const application = await tx.application.update({ where: { id: id.data }, data: { status: parsed.data.status } });
+      await tx.auditLog.create({ data: { userId: auth.userId, action: "APPLICATION_STATUS_CHANGED", entityType: "APPLICATION", entityId: application.id, metadata: { status: parsed.data.status } } });
+      return application;
+    });
+    return res.json({ data: updated });
+  } catch (error) {
+    if (error instanceof PrismaClientKnownRequestError && error.code === "P2025") return res.status(404).json({ error: "Application not found" });
+    return next(error);
+  }
 });
 
 app.post("/api/v1/jobs", requireAuth, requireRole("ADMIN", "RECRUITER"), async (req, res, next) => {
