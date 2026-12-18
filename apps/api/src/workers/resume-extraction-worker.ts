@@ -4,8 +4,10 @@ import { PrismaClient } from "@prisma/client";
 import { extractResumeText, extractStructuredEvidence, validateResumeEvidence } from "../services/resume-extraction.js";
 import { validateResumeFileSignature } from "../services/resume-security.js";
 import { runQueueConsumer } from "../services/queue-consumer.js";
+import { createPrismaQueueEventInbox, withQueueEventIdempotency } from "../services/queue-idempotency.js";
 
 const prisma = new PrismaClient();
+const queueInbox = createPrismaQueueEventInbox(prisma);
 const bucket = process.env.S3_RESUME_BUCKET;
 const s3 = new S3Client({ region: process.env.AWS_REGION ?? "ap-south-1" });
 const pollMs = Number(process.env.RESUME_EXTRACTION_POLL_MS ?? 5000);
@@ -100,7 +102,7 @@ process.on("SIGTERM", () => void shutdown());
 
 console.info("TalentFlow resume extraction worker started.");
 if (process.env.SQS_EXTRACTION_QUEUE_URL) {
-  void runQueueConsumer({ queueUrl: process.env.SQS_EXTRACTION_QUEUE_URL, eventType: "resume.extraction.requested", handler: (event) => handleResumeExtractionEvent(event.aggregateId), signal: controller.signal });
+  void runQueueConsumer({ queueUrl: process.env.SQS_EXTRACTION_QUEUE_URL, eventType: "resume.extraction.requested", handler: withQueueEventIdempotency(queueInbox, (event) => handleResumeExtractionEvent(event.aggregateId)), signal: controller.signal });
 }
 while (!stopping) {
   try { await runBatch(); }

@@ -5,8 +5,10 @@ import net from "node:net";
 import { parseClamAVResponse, validateResumeFileSignature } from "../services/resume-security.js";
 import { createQueueEvent, publishQueueEvent } from "../services/queue.js";
 import { runQueueConsumer } from "../services/queue-consumer.js";
+import { createPrismaQueueEventInbox, withQueueEventIdempotency } from "../services/queue-idempotency.js";
 
 const prisma = new PrismaClient();
+const queueInbox = createPrismaQueueEventInbox(prisma);
 const bucket = process.env.S3_RESUME_BUCKET;
 const region = process.env.AWS_REGION ?? "ap-south-1";
 const clamdHost = process.env.CLAMAV_HOST ?? "127.0.0.1";
@@ -204,7 +206,7 @@ process.on("SIGTERM", () => void shutdown());
 
 console.info("TalentFlow resume security worker started.");
 if (process.env.SQS_RESUME_QUEUE_URL) {
-  void runQueueConsumer({ queueUrl: process.env.SQS_RESUME_QUEUE_URL, eventType: "resume.scan.requested", handler: (event) => handleResumeScanEvent(event.aggregateId), signal: controller.signal });
+  void runQueueConsumer({ queueUrl: process.env.SQS_RESUME_QUEUE_URL, eventType: "resume.scan.requested", handler: withQueueEventIdempotency(queueInbox, (event) => handleResumeScanEvent(event.aggregateId)), signal: controller.signal });
 }
 while (!stopping) {
   try { await runBatch(); }

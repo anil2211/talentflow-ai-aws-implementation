@@ -190,3 +190,13 @@ model EmailNotification {
   @@index([status, createdAt])
   @@map("email_notifications")
 }
+
+
+model ProcessedQueueEvent {
+  eventId     String   @id @map("event_id") @db.Uuid
+  eventType   String   @map("event_type")
+  aggregateId String   @map("aggregate_id") @db.Uuid
+  processedAt DateTime @default(now()) @map("processed_at")
+  @@index([aggregateId, processedAt])
+  @@map("processed_queue_events")
+}

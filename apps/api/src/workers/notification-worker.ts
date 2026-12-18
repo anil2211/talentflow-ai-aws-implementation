@@ -3,8 +3,10 @@ import nodemailer from "nodemailer";
 import { PrismaClient } from "@prisma/client";
 import { createQueueEvent, publishQueueEvent } from "../services/queue.js";
 import { runQueueConsumer } from "../services/queue-consumer.js";
+import { createPrismaQueueEventInbox, withQueueEventIdempotency } from "../services/queue-idempotency.js";
 
 const prisma = new PrismaClient();
+const queueInbox = createPrismaQueueEventInbox(prisma);
 const host = process.env.SMTP_HOST;
 const port = Number(process.env.SMTP_PORT ?? 587);
 const secure = process.env.SMTP_SECURE === "true" || port === 465;
@@ -131,7 +133,7 @@ if (notificationQueueUrl) {
   const consumer = runQueueConsumer({
     queueUrl: notificationQueueUrl,
     eventType: "notification.delivery.requested",
-    handler: async (event) => deliverNotification(event.aggregateId, true),
+    handler: withQueueEventIdempotency(queueInbox, async (event) => deliverNotification(event.aggregateId, true)),
     signal: controller.signal
   });
   while (!stopping) {
