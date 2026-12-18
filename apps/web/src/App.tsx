@@ -144,7 +144,15 @@ function CandidatePortal({ user, token, onLogout }: { user: User; token: string;
         request<ApiResult<ResumeItem[]>>("/api/v1/resumes", token),
         request<ApiResult<CandidateInterview[]>>("/api/v1/candidates/me/interviews", token)
       ]);
-      setProfile(p.data); setProfileName(p.data.fullName); setProfilePhone(p.data.phone ?? ""); setProfileLocation(p.data.location ?? ""); setProfileSkills(p.data.skills.join(", ")); setJobs(j.data); setApplications(a.data); setResumes(r.data); setInterviews(i.data);
+      setProfile(p.data);
+      setProfileName(p.data.fullName ?? user.name);
+      setProfilePhone(p.data.phone ?? "");
+      setProfileLocation(p.data.location ?? "");
+      setProfileSkills(Array.isArray(p.data.skills) ? p.data.skills.join(", ") : "");
+      setJobs(Array.isArray(j.data) ? j.data : []);
+      setApplications(Array.isArray(a.data) ? a.data : []);
+      setResumes(Array.isArray(r.data) ? r.data : []);
+      setInterviews(Array.isArray(i.data) ? i.data : []);
     } catch (e) { setError(e instanceof Error ? e.message : "Unable to load candidate portal"); }
     finally { setBusy(false); }
   }, [token]);
