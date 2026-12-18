@@ -4,3 +4,13 @@ output "private_app_subnet_ids" { value = module.network.private_app_subnet_ids 
 output "private_db_subnet_ids" { value = module.network.private_db_subnet_ids }
 output "resume_bucket_name" { value = module.storage.resume_bucket_name }
 output "resume_bucket_arn" { value = module.storage.resume_bucket_arn }
+
+output "resume_processing_queue_url" {
+  description = "Encrypted SQS queue URL for future event-driven resume processing."
+  value       = module.messaging.resume_queue_url
+}
+
+output "resume_dead_letter_queue_url" {
+  description = "Encrypted SQS dead-letter queue URL for operator inspection."
+  value       = module.messaging.resume_dlq_url
+}
