@@ -27,7 +27,7 @@ module "database" {
   name                       = "${var.project_name}-${var.environment}"
   vpc_id                     = module.network.vpc_id
   subnet_ids                 = module.network.private_db_subnet_ids
-  allowed_security_group_ids = var.app_security_group_ids
+  allowed_security_group_ids = distinct(concat(var.app_security_group_ids, var.enable_container_platform ? [module.container_platform[0].task_security_group_id] : []))
   database_name              = var.database_name
   username                   = var.database_username
   tags                       = var.tags

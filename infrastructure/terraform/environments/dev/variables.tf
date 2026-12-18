@@ -54,8 +54,8 @@ variable "app_security_group_ids" {
   type        = list(string)
   default     = []
   validation {
-    condition     = !var.enable_managed_database || length(var.app_security_group_ids) > 0
-    error_message = "Provide at least one application security group ID before enabling RDS."
+    condition     = !var.enable_managed_database || length(var.app_security_group_ids) > 0 || var.enable_container_platform
+    error_message = "Provide an application security group ID or enable the ECS container platform so its task security group can be connected to RDS."
   }
 }
 
