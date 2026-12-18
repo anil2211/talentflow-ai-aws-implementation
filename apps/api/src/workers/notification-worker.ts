@@ -24,8 +24,8 @@ const transporter = nodemailer.createTransport({
 
 async function runBatch(): Promise<void> {
   await prisma.emailNotification.updateMany({
-    where: { status: "PROCESSING", createdAt: { lt: new Date(Date.now() - 15 * 60_000) } },
-    data: { status: "PENDING", lastError: "Previous email worker lease expired; retrying." }
+    where: { status: "PROCESSING", processingStartedAt: { lt: new Date(Date.now() - 15 * 60_000) } },
+    data: { status: "PENDING", processingStartedAt: null, lastError: "Previous email worker lease expired; retrying." }
   });
   const pending = await prisma.emailNotification.findMany({
     where: { status: "PENDING", attempts: { lt: maxAttempts } },
@@ -34,18 +34,18 @@ async function runBatch(): Promise<void> {
   for (const item of pending) {
     const claimed = await prisma.emailNotification.updateMany({
       where: { id: item.id, status: "PENDING", attempts: { lt: maxAttempts } },
-      data: { status: "PROCESSING", attempts: { increment: 1 }, lastError: null }
+      data: { status: "PROCESSING", processingStartedAt: new Date(), attempts: { increment: 1 }, lastError: null }
     });
     if (claimed.count !== 1) continue;
     try {
       await transporter.sendMail({ from, to: item.recipient, subject: item.subject, text: item.text });
-      await prisma.emailNotification.update({ where: { id: item.id }, data: { status: "SENT", sentAt: new Date(), lastError: null } });
+      await prisma.emailNotification.update({ where: { id: item.id }, data: { status: "SENT", processingStartedAt: null, sentAt: new Date(), lastError: null } });
       console.info(`Notification ${item.id} sent.`);
     } catch (error) {
       const message = error instanceof Error ? error.message.slice(0, 1000) : "Unknown SMTP delivery error";
       await prisma.emailNotification.update({ where: { id: item.id }, data: {
         status: item.attempts + 1 >= maxAttempts ? "FAILED" : "PENDING",
-        lastError: message
+        processingStartedAt: null, lastError: message
       } });
       console.error(`Notification ${item.id} failed: ${message}`);
     }
