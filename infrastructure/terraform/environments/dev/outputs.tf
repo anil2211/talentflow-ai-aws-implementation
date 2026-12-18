@@ -24,3 +24,8 @@ output "database_security_group_id" {
   description = "Database security group ID when the optional database is enabled."
   value       = try(module.database[0].security_group_id, null)
 }
+
+output "database_master_user_secret_arn" {
+  description = "Secrets Manager ARN for the RDS-managed master credential."
+  value       = try(module.database[0].master_user_secret_arn, null)
+}
