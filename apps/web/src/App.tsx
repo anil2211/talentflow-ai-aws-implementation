@@ -54,7 +54,7 @@ function Login({ onLogin, onRegister }: { onLogin: (email: string, password: str
 
 type CandidateProfile = { id: string; fullName: string; email: string; phone?: string | null; location?: string | null; skills: string[] };
 type CandidateApplication = { id: string; status: string; createdAt: string; job: { id: string; title: string; department: string; location: string } };
-type ResumeItem = { id: string; originalName: string; mimeType: string; sizeBytes: number; status: string; createdAt: string };
+type ResumeItem = { id: string; originalName: string; mimeType: string; sizeBytes: number; status: string; extractionStatus: "PENDING" | "PROCESSING" | "COMPLETED" | "FAILED"; createdAt: string };
 type CandidateInterview = { id: string; scheduledAt: string; durationMins: number; interviewer: string; meetingUrl?: string | null; status: string; application: { job: { title: string; department: string; location: string } } };
 
 function CandidatePortal({ user, token, onLogout }: { user: User; token: string; onLogout: () => void }) {
@@ -198,7 +198,7 @@ function CandidatePortal({ user, token, onLogout }: { user: User; token: string;
                     <FileText className="text-slate-400" size={18} />
                     <div>
                       <p className="text-xs font-semibold text-slate-700">{resume.originalName}</p>
-                      <p className="mt-1 text-[10px] text-slate-400">{(resume.sizeBytes / 1024 / 1024).toFixed(2)} MB · {date(resume.createdAt)}</p>
+                      <p className="mt-1 text-[10px] text-slate-400">{(resume.sizeBytes / 1024 / 1024).toFixed(2)} MB · {date(resume.createdAt)}</p><p className="mt-1 text-[10px] text-slate-500">Text extraction: {resume.extractionStatus.toLowerCase()}</p>
                     </div>
                   </div>
                   <span className={`rounded-full px-2.5 py-1 text-[10px] font-semibold ${resume.status === "AVAILABLE" ? "bg-emerald-50 text-emerald-700" : resume.status === "REJECTED" || resume.status === "SCAN_FAILED" ? "bg-rose-50 text-rose-700" : "bg-amber-50 text-amber-700"}`}>{resume.status.replace("_", " ")}</span>
