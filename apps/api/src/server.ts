@@ -233,7 +233,7 @@ app.post("/api/v1/resumes/upload-url", requireAuth, requireRole("CANDIDATE"), as
     if (!candidate) return res.status(404).json({ error: "Candidate profile not found" });
     const safeName = parsed.data.fileName.replace(/[^a-zA-Z0-9._-]/g, "_").slice(-120) || "resume";
     const storageKey = `resumes/quarantine/${candidate.id}/${randomUUID()}-${safeName}`;
-    const command = new PutObjectCommand({ Bucket: resumeBucket, Key: storageKey, ContentType: parsed.data.mimeType, Metadata: { candidateid: candidate.id } });
+    const command = new PutObjectCommand({ Bucket: resumeBucket, Key: storageKey, ContentType: parsed.data.mimeType, ContentLength: parsed.data.sizeBytes, Metadata: { candidateid: candidate.id } });
     const uploadUrl = await getSignedUrl(s3, command, { expiresIn: 300 });
     return res.json({ data: { uploadUrl, storageKey, expiresIn: 300, headers: { "Content-Type": parsed.data.mimeType } } });
   } catch (error) { return next(error); }
