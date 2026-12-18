@@ -52,13 +52,16 @@ API readiness: http://localhost:3000/health
 | POST | `/api/v1/auth/login` | Email/password login; returns an expiring JWT |
 | GET | `/health` | API and database readiness |
 | GET | `/api/v1/jobs` | List open jobs |
-| POST | `/api/v1/jobs` | Create a job |
+| POST | `/api/v1/jobs` | Create a job (ADMIN/RECRUITER) |
+| POST | `/api/v1/users/recruiters` | Admin provisions a recruiter account |
+| GET | `/api/v1/applications` | Recruiter application pipeline |
+| PATCH | `/api/v1/applications/:id/status` | Update application stage and write audit event |
 | POST | `/api/v1/applications` | Submit a candidate application |
 | POST | `/api/v1/resumes/upload-url` | Candidate-owned presigned S3 upload URL (PDF/DOCX, max 10 MB) |
 | POST | `/api/v1/resumes/confirm` | Verify uploaded object and record it as PENDING_SCAN |
 | GET | `/api/v1/resumes` | Candidate's resume metadata and scan state |
 | GET | `/api/v1/candidates` | Paginated candidate directory |
-| GET | `/api/v1/interviews` | Upcoming scheduled interviews |
+| GET | `/api/v1/interviews` | Upcoming scheduled interviews (recruiter) |
 | POST | `/api/v1/interviews` | Schedule an interview |
 | POST | `/api/v1/screening/match` | Deterministic skill-overlap assessment for recruiters |
 | GET | `/api/v1/analytics/overview` | Recruitment overview counts |
