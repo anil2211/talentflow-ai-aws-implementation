@@ -9,6 +9,22 @@ permissions:
 jobs:
   validate:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: talentflow
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d talentflow"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/talentflow?schema=public
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -16,6 +32,13 @@ jobs:
         with:
           node-version: 22
       - run: pnpm install --no-frozen-lockfile
+      - name: Apply Prisma migrations against CI PostgreSQL
+        run: pnpm --filter @talentflow/api db:deploy
+      - name: Seed CI PostgreSQL
+        env:
+          ADMIN_EMAIL: ci-admin@example.test
+          ADMIN_PASSWORD: CI-Only-Password-2026!
+        run: pnpm --filter @talentflow/api db:seed
       - run: pnpm typecheck
       - run: pnpm test
       - run: pnpm build
@@ -23,6 +46,11 @@ jobs:
         run: pnpm exec playwright install --with-deps chromium
       - name: Run candidate/recruiter browser and responsive tests
         run: pnpm test:e2e
+      - name: Validate local Docker Compose configuration
+        env:
+          JWT_SECRET: ci-only-secret-value-with-at-least-32-characters
+          ADMIN_PASSWORD: CI-Only-Password-2026!
+        run: docker compose config --quiet
       - name: Build API container (no push)
         run: docker build -f apps/api/Dockerfile -t talentflow-api:ci .
       - name: Build web container (no push)
@@ -30,6 +58,8 @@ jobs:
       - uses: hashicorp/setup-terraform@v3
         with:
           terraform_version: 1.9.8
+      - name: Format Terraform configuration
+        run: terraform fmt -recursive infrastructure/terraform
       - run: terraform fmt -check -recursive infrastructure/terraform
       - run: terraform -chdir=infrastructure/terraform/environments/dev init -backend=false
       - run: terraform -chdir=infrastructure/terraform/environments/dev validate
