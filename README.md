@@ -12,7 +12,7 @@ A full-stack recruitment and talent-management platform with a React + Tailwind 
 - **API endpoints:** candidate registration/login with bcrypt password hashing and expiring JWTs; role-guarded recruiter operations; job creation, candidate application intake, candidate listing, application pipeline/stage changes, interview listing/creation, resume presigned upload intake, deterministic skill matching and overview analytics.
 - **Infrastructure:** Terraform foundation for VPC and public/private subnet tiers, private encrypted/versioned S3 resume storage, encrypted SQS processing/DLQ queues and CloudWatch alarms. Optional ECS cluster, ECR repositories and task IAM foundation are available behind a disabled-by-default flag. ECS Fargate task definitions for API/web/three workers, CloudWatch logs, task security groups, per-task IAM policies, optional ECS services and ALB API/web routing are implemented behind separate disabled-by-default flags. No AWS resources are created automatically.
 - **Queue processing:** Versioned event producers and SQS consumers are wired for resume scan and extraction. The notification worker dispatches transactional outbox rows to SQS and consumes notification events when `SQS_NOTIFICATION_QUEUE_URL` is configured. Database polling remains active as a recovery/fallback path. Delivery is at-least-once; durable database event-ID deduplication and live AWS DLQ integration tests are still pending. See [SQS consumer contract](docs/sqs-consumers.md).
-- **CI:** GitHub Actions typecheck, unit tests, web/API build and Terraform format/validation workflow.
+- **Browser E2E:** Playwright covers candidate registration, candidate login failure, recruiter login/navigation and responsive layout checks at 320, 375, 768, 1024, 1440 and 1920 CSS pixels. API responses are mocked for deterministic UI tests.\n- **Local Docker:** Compose provisions PostgreSQL, applies migrations, seeds sample data, starts API/web and checks readiness in CI. S3, SQS, SMTP and ClamAV remain external integrations.\n- **CI:** GitHub Actions typecheck, unit tests, builds, Playwright, full local Compose startup, Docker image builds (no push) and Terraform format/validation.
 
 The web workspace supports administrator/recruiter login and candidate self-registration. Candidates can browse open jobs, submit applications tied to their authenticated profile, track their own application statuses, edit their profile and upload PDF/DOCX resumes into private quarantine storage. The candidate and recruiter workspaces use responsive layouts for mobile, tablet and desktop. Configure ADMIN_EMAIL, ADMIN_PASSWORD, JWT_SECRET and DATABASE_URL on the API, then run the seed command to bootstrap the administrator. The skill score is a transparent deterministic requirements-overlap baseline. Optional Ollama narrative generation can only select source-backed matched/missing skills and cannot change the score or make hiring decisions. Recruiter review is mandatory. The authenticated dashboard loads overview metrics, job openings, candidate profiles, application pipeline and interviews from the API. Job creation, application-stage updates and recruiter evidence reviews are connected to protected API endpoints. The optional Ollama narrative is constrained to declared and source-validated extracted skill evidence and falls back deterministically.
 
@@ -156,3 +156,35 @@ This stack does not emulate S3, SQS, SMTP or ClamAV. Resume upload/scanning and 
 - [ECS deployment foundation](docs/ecs-deployment.md)
 - [Security review and release gates](docs/security-review.md)
 - [SQS consumer contract](docs/sqs-consumers.md)
+
+
+## Browser E2E and responsive checks
+
+Install the Chromium browser and run:
+
+```bash
+pnpm exec playwright install chromium
+pnpm test:e2e
+```
+
+The Playwright suite mocks API responses. It verifies candidate registration, failed candidate login, recruiter login and job-opening navigation, and checks candidate/recruiter horizontal overflow at 320, 375, 768, 1024, 1440 and 1920 CSS pixels. These browser tests do not replace live API authorization/integration testing or manual assistive-technology review.
+
+## Full local Docker Compose stack
+
+Copy .env.compose.example to .env and replace the JWT_SECRET and ADMIN_PASSWORD values with unique local credentials. Then run:
+
+```powershell
+docker compose up --build
+```
+
+The stack starts PostgreSQL, applies Prisma migrations, seeds sample jobs/admin and starts API/web. Open http://localhost:5173; API health is http://localhost:3000/health. Stop with docker compose down. Use docker compose down -v only when intentionally deleting the local PostgreSQL volume.
+
+This stack does not emulate S3, SQS, SMTP or ClamAV. Resume upload/scanning and email delivery require their external services and credentials. No AWS resource is created by Compose.
+
+## Infrastructure and security references
+
+- [ECS and ALB deployment foundation](docs/ecs-deployment.md)
+- [Security review and release gates](docs/security-review.md)
+- [SQS consumer contract and delivery semantics](docs/sqs-consumers.md)
+
+ECS cluster/task definitions and services, HTTPS ALB routing, managed RDS and related infrastructure remain disabled by default. CI never runs Terraform apply and never pushes ECR images. Do not enable services until immutable images, secrets, certificate, database connectivity, ClamAV, SMTP and network egress are configured and a separate deployment approval is given.
