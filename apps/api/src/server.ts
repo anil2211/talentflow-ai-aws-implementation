@@ -175,8 +175,20 @@ app.patch("/api/v1/applications/:id/status", requireAuth, requireRole("ADMIN", "
   try {
     const auth = (req as AuthenticatedRequest).auth!;
     const updated = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
-      const application = await tx.application.update({ where: { id: id.data }, data: { status: parsed.data.status } });
+      const previous = await tx.application.findUnique({ where: { id: id.data }, select: { status: true } });
+      if (!previous) throw new PrismaClientKnownRequestError("Application not found", { code: "P2025", clientVersion: Prisma.prismaVersion.client });
+      const application = await tx.application.update({
+        where: { id: id.data }, data: { status: parsed.data.status },
+        include: { candidate: { select: { email: true } }, job: { select: { title: true } } }
+      });
       await tx.auditLog.create({ data: { userId: auth.userId, action: "APPLICATION_STATUS_CHANGED", entityType: "APPLICATION", entityId: application.id, metadata: { status: parsed.data.status } } });
+      if (previous.status !== parsed.data.status) {
+        await tx.emailNotification.create({ data: {
+          eventType: "APPLICATION_STATUS_CHANGED", recipient: application.candidate.email,
+          subject: `Application update: ${application.job.title}`,
+          text: `Your application for ${application.job.title} has moved to the ${parsed.data.status.replace("_", " ")} stage. Sign in to your TalentFlow candidate portal to view the latest status.`
+        } });
+      }
       return application;
     });
     return res.json({ data: updated });
@@ -214,6 +226,11 @@ app.post("/api/v1/applications", requireAuth, requireRole("CANDIDATE"), async (r
       await tx.auditLog.create({ data: {
         userId: auth.userId, action: "APPLICATION_SUBMITTED", entityType: "APPLICATION",
         entityId: created.id, metadata: { jobId: job.id }
+      } });
+      await tx.emailNotification.create({ data: {
+        eventType: "APPLICATION_SUBMITTED", recipient: created.candidate.email,
+        subject: `Application received: ${created.job.title}`,
+        text: `We received your application for ${created.job.title}. You can sign in to your TalentFlow candidate portal to track its progress.`
       } });
       return created;
     });
@@ -347,7 +364,22 @@ app.post("/api/v1/interviews", requireAuth, requireRole("ADMIN", "RECRUITER"), a
   if (!parsed.success) return res.status(400).json({ error: "Invalid interview details", details: parsed.error.flatten() });
   if (parsed.data.scheduledAt <= new Date()) return res.status(400).json({ error: "Interview must be scheduled in the future" });
   try {
-    const interview = await prisma.interview.create({ data: parsed.data });
+    const interview = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+      const created = await tx.interview.create({
+        data: parsed.data,
+        include: { application: { include: { candidate: { select: { email: true } }, job: { select: { title: true } } } } }
+      });
+      await tx.emailNotification.create({ data: {
+        eventType: "INTERVIEW_SCHEDULED", recipient: created.application.candidate.email,
+        subject: `Interview scheduled: ${created.application.job.title}`,
+        text: `An interview for ${created.application.job.title} has been scheduled for ${created.scheduledAt.toISOString()}. Interviewer: ${created.interviewer}. Duration: ${created.durationMins} minutes.${created.meetingUrl ? ` Meeting link: ${created.meetingUrl}` : ""} Sign in to your TalentFlow candidate portal for details.`
+      } });
+      await tx.auditLog.create({ data: {
+        userId: (req as AuthenticatedRequest).auth!.userId, action: "INTERVIEW_SCHEDULED",
+        entityType: "INTERVIEW", entityId: created.id, metadata: { applicationId: created.applicationId }
+      } });
+      return created;
+    });
     return res.status(201).json({ data: interview });
   } catch (error) { return next(error); }
 });
