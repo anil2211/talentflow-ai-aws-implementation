@@ -55,19 +55,21 @@ function Login({ onLogin, onRegister }: { onLogin: (email: string, password: str
 type CandidateProfile = { id: string; fullName: string; email: string; phone?: string | null; location?: string | null; skills: string[] };
 type CandidateApplication = { id: string; status: string; createdAt: string; job: { id: string; title: string; department: string; location: string } };
 type ResumeItem = { id: string; originalName: string; mimeType: string; sizeBytes: number; status: string; createdAt: string };
+type CandidateInterview = { id: string; scheduledAt: string; durationMins: number; interviewer: string; meetingUrl?: string | null; status: string; application: { job: { title: string; department: string; location: string } } };
 
 function CandidatePortal({ user, token, onLogout }: { user: User; token: string; onLogout: () => void }) {
   const [profile, setProfile] = useState<CandidateProfile | null>(null);
   const [jobs, setJobs] = useState<Job[]>([]);
   const [applications, setApplications] = useState<CandidateApplication[]>([]);
   const [resumes, setResumes] = useState<ResumeItem[]>([]);
+  const [interviews, setInterviews] = useState<CandidateInterview[]>([]);
   const [coverLetter, setCoverLetter] = useState("");
   const [selectedJob, setSelectedJob] = useState<Job | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [tab, setTab] = useState<"jobs" | "applications" | "resumes" | "profile">("jobs");
+  const [tab, setTab] = useState<"jobs" | "applications" | "interviews" | "resumes" | "profile">("jobs");
   const [profileName, setProfileName] = useState("");
   const [profilePhone, setProfilePhone] = useState("");
   const [profileLocation, setProfileLocation] = useState("");
@@ -76,13 +78,14 @@ function CandidatePortal({ user, token, onLogout }: { user: User; token: string;
   const load = useCallback(async () => {
     setBusy(true); setError("");
     try {
-      const [p, j, a, r] = await Promise.all([
+      const [p, j, a, r, i] = await Promise.all([
         request<ApiResult<CandidateProfile>>("/api/v1/candidates/me", token),
         request<ApiResult<Job[]>>("/api/v1/jobs", token),
         request<ApiResult<CandidateApplication[]>>("/api/v1/candidates/me/applications", token),
-        request<ApiResult<ResumeItem[]>>("/api/v1/resumes", token)
+        request<ApiResult<ResumeItem[]>>("/api/v1/resumes", token),
+        request<ApiResult<CandidateInterview[]>>("/api/v1/candidates/me/interviews", token)
       ]);
-      setProfile(p.data); setProfileName(p.data.fullName); setProfilePhone(p.data.phone ?? ""); setProfileLocation(p.data.location ?? ""); setProfileSkills(p.data.skills.join(", ")); setJobs(j.data); setApplications(a.data); setResumes(r.data);
+      setProfile(p.data); setProfileName(p.data.fullName); setProfilePhone(p.data.phone ?? ""); setProfileLocation(p.data.location ?? ""); setProfileSkills(p.data.skills.join(", ")); setJobs(j.data); setApplications(a.data); setResumes(r.data); setInterviews(i.data);
     } catch (e) { setError(e instanceof Error ? e.message : "Unable to load candidate portal"); }
     finally { setBusy(false); }
   }, [token]);
@@ -137,7 +140,7 @@ function CandidatePortal({ user, token, onLogout }: { user: User; token: string;
     finally { setBusy(false); }
   }
 
-  const tabs = [{ id: "jobs", label: "Open jobs" }, { id: "applications", label: "My applications" }, { id: "resumes", label: "My resumes" }, { id: "profile", label: "My profile" }] as const;
+  const tabs = [{ id: "jobs", label: "Open jobs" }, { id: "applications", label: "My applications" }, { id: "interviews", label: "My interviews" }, { id: "resumes", label: "My resumes" }, { id: "profile", label: "My profile" }] as const;
   return <div className="min-h-screen bg-[#f7f8fc] text-ink-900">
     <header className="border-b border-slate-200 bg-white"><div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-4"><div><p className="font-[Manrope] text-lg font-extrabold text-ink-950">talentflow<span className="text-brand-600">.</span></p><p className="text-[10px] text-slate-400">Candidate portal</p></div><div className="flex items-center gap-3"><Avatar name={user.name} small/><span className="hidden text-xs font-semibold text-slate-600 sm:block">{user.name}</span><button onClick={onLogout} className="soft-button"><LogOut size={14}/> Sign out</button></div></div></header>
     <main className="mx-auto max-w-6xl px-5 py-9"><div className="mb-7"><p className="eyebrow">CANDIDATE WORKSPACE</p><h1 className="mt-2 font-[Manrope] text-3xl font-extrabold tracking-tight text-ink-950">Welcome, {profile?.fullName ?? user.name}</h1><p className="mt-2 text-sm text-slate-500">Discover opportunities and keep track of your applications.</p></div>
@@ -165,6 +168,17 @@ function CandidatePortal({ user, token, onLogout }: { user: User; token: string;
           ) : (
             <Empty title="No applications yet" detail="Browse open jobs and submit your first application." />
           )}
+        </section>
+      )}
+      {tab === "interviews" && (
+        <section className="card overflow-hidden">
+          <div className="border-b border-slate-100 p-5"><h2 className="text-sm font-bold text-ink-950">Interview schedule</h2><p className="mt-1 text-xs text-slate-400">Upcoming and previous interview details shared by the hiring team.</p></div>
+          {interviews.length > 0 ? interviews.map((item) => (
+            <article key={item.id} className="flex flex-col gap-3 border-b border-slate-100 px-5 py-5 sm:flex-row sm:items-center sm:justify-between">
+              <div className="min-w-0"><p className="text-sm font-bold text-ink-950">{item.application.job.title}</p><p className="mt-1 text-xs text-slate-500">{item.application.job.department} · {item.application.job.location}</p><p className="mt-2 text-xs text-slate-600">Interviewer: {item.interviewer} · {item.durationMins} minutes</p></div>
+              <div className="flex flex-wrap items-center gap-3"><div><p className="text-xs font-semibold text-slate-700">{dateTime(item.scheduledAt)}</p><p className="mt-1 text-[10px] text-slate-400">{item.status}</p></div>{item.meetingUrl && <a href={item.meetingUrl} target="_blank" rel="noreferrer" className="primary-button">Join meeting</a>}</div>
+            </article>
+          )) : <Empty title="No interviews scheduled" detail="When the hiring team schedules an interview, its date and details will appear here." />}
         </section>
       )}
       {tab === "resumes" && (
