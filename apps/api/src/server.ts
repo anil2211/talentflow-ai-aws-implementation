@@ -48,6 +48,7 @@ const applicationSchema = z.object({
 const registerSchema = z.object({ name: z.string().trim().min(2).max(120), email: z.string().trim().email().max(254).transform((value) => value.toLowerCase()), password: z.string().min(12).max(128) });
 const recruiterCreateSchema = z.object({ name: z.string().trim().min(2).max(120), email: z.string().trim().email().transform((value) => value.toLowerCase()), password: z.string().min(12).max(128) });
 const applicationStatusSchema = z.object({ status: z.enum(["RECEIVED", "SCREENING", "SHORTLISTED", "INTERVIEW", "OFFER", "HIRED", "REJECTED"]) });
+const candidateProfileSchema = z.object({ fullName: z.string().trim().min(2).max(120), phone: z.string().trim().max(30).optional().or(z.literal("")), location: z.string().trim().max(120).optional().or(z.literal("")), skills: z.array(z.string().trim().min(1).max(60)).max(50) });
 const loginSchema = z.object({ email: z.string().trim().email().transform((value) => value.toLowerCase()), password: z.string().min(1).max(128) });
 const resumeUploadSchema = z.object({ fileName: z.string().trim().min(1).max(180), mimeType: z.enum(["application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"]), sizeBytes: z.number().int().positive().max(10 * 1024 * 1024) });
 const resumeConfirmSchema = resumeUploadSchema.extend({ storageKey: z.string().min(1).max(500) });
@@ -280,6 +281,27 @@ app.get("/api/v1/candidates/me", requireAuth, requireRole("CANDIDATE"), async (r
     if (!candidate) return res.status(404).json({ error: "Candidate profile not found" });
     return res.json({ data: candidate });
   } catch (error) { return next(error); }
+});
+
+app.patch("/api/v1/candidates/me", requireAuth, requireRole("CANDIDATE"), async (req, res, next) => {
+  const parsed = candidateProfileSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: "Invalid candidate profile", details: parsed.error.flatten() });
+  try {
+    const auth = (req as AuthenticatedRequest).auth!;
+    const candidate = await prisma.$transaction(async (tx: Prisma.TransactionClient) => {
+      const updated = await tx.candidate.update({
+        where: { userId: auth.userId },
+        data: { fullName: parsed.data.fullName, phone: parsed.data.phone || null, location: parsed.data.location || null, skills: parsed.data.skills }
+      });
+      await tx.user.update({ where: { id: auth.userId }, data: { name: parsed.data.fullName } });
+      await tx.auditLog.create({ data: { userId: auth.userId, action: "CANDIDATE_PROFILE_UPDATED", entityType: "CANDIDATE", entityId: updated.id } });
+      return updated;
+    });
+    return res.json({ data: { id: candidate.id, fullName: candidate.fullName, email: candidate.email, phone: candidate.phone, location: candidate.location, skills: candidate.skills, createdAt: candidate.createdAt } });
+  } catch (error) {
+    if (error instanceof PrismaClientKnownRequestError && error.code === "P2025") return res.status(404).json({ error: "Candidate profile not found" });
+    return next(error);
+  }
 });
 
 app.get("/api/v1/candidates/me/applications", requireAuth, requireRole("CANDIDATE"), async (req, res, next) => {
