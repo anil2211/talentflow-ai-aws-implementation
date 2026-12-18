@@ -32,6 +32,8 @@ jobs:
         with:
           node-version: 22
       - run: pnpm install --no-frozen-lockfile
+      - name: Generate Prisma client
+        run: pnpm --filter @talentflow/api db:generate
       - name: Apply Prisma migrations against CI PostgreSQL
         run: pnpm --filter @talentflow/api db:deploy
       - name: Seed CI PostgreSQL
