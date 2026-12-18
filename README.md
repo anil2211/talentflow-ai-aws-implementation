@@ -9,7 +9,7 @@ A full-stack recruitment and talent-management platform with a React + Tailwind 
 - **Web:** React 18, TypeScript, Vite, Tailwind CSS 3, Lucide icons; responsive recruitment dashboard.
 - **API:** Express, TypeScript, Helmet, CORS allowlist, JSON payload limits and API rate limiting.
 - **Database:** PostgreSQL with Prisma schema and initial migration for users, jobs, candidates, applications, resumes, interviews and audit logs.
-- **API endpoints:** health/readiness, job listing and creation, candidate application intake, candidate listing, interview listing/creation and overview analytics.
+- **API endpoints:** candidate registration/login with bcrypt password hashing and expiring JWTs; role-guarded recruiter operations; health/readiness, job listing/creation, candidate application intake, candidate listing, interview listing/creation and overview analytics.
 - **Infrastructure:** Terraform foundation for VPC and public/private subnet tiers. No AWS resources are created automatically.
 - **CI:** GitHub Actions typecheck and build workflow.
 
@@ -48,7 +48,7 @@ API readiness: http://localhost:3000/health
 
 | Method | Endpoint | Purpose |
 |---|---|---|
-| GET | `/health` | API and database readiness |
+| POST | `/api/v1/auth/register` | Candidate account registration |\n| POST | `/api/v1/auth/login` | Email/password login; returns an expiring JWT |\n| GET | `/health` | API and database readiness |
 | GET | `/api/v1/jobs` | List open jobs |
 | POST | `/api/v1/jobs` | Create a job |
 | POST | `/api/v1/applications` | Submit a candidate application |
@@ -60,7 +60,7 @@ API readiness: http://localhost:3000/health
 ## Security and production readiness
 
 - Configure a restrictive `WEB_ORIGIN` allowlist and strong secrets through the hosting provider's secret manager.
-- The current API foundation does **not yet include completed authentication/authorization, production resume storage, malware scanning, AI screening, email delivery or full audit-event coverage**. Do not expose write endpoints to an untrusted production environment until those controls are implemented.
+- Recruiter endpoints require a JWT with ADMIN or RECRUITER role. Candidate self-registration only creates CANDIDATE accounts. Bootstrap an administrator using ADMIN_NAME, ADMIN_EMAIL and ADMIN_PASSWORD in a protected environment, then run the seed command.\n- Configure JWT_SECRET with at least 32 random characters. The current API foundation does **not yet include production resume storage, malware scanning, AI screening, email delivery or full audit-event coverage**. Do not expose the application as production-ready until those controls are implemented and reviewed.
 - Resume files and real candidate data must never be committed to Git.
 - Add S3 private bucket policies, encryption, lifecycle rules and malware scanning before enabling resume uploads.
 - Review Terraform plans and AWS pricing before applying infrastructure. RDS, NAT Gateway, ALB, EC2 and data transfer can incur charges.
