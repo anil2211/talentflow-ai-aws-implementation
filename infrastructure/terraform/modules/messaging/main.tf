@@ -112,3 +112,27 @@ output "resume_queue_arn" {
 output "resume_dlq_url" {
   value = aws_sqs_queue.resume_dlq.url
 }
+
+output "extraction_queue_url" {
+  value = aws_sqs_queue.extraction_processing.url
+}
+
+output "extraction_queue_arn" {
+  value = aws_sqs_queue.extraction_processing.arn
+}
+
+output "extraction_dlq_url" {
+  value = aws_sqs_queue.extraction_dlq.url
+}
+
+output "notification_queue_url" {
+  value = aws_sqs_queue.notification_processing.url
+}
+
+output "notification_queue_arn" {
+  value = aws_sqs_queue.notification_processing.arn
+}
+
+output "notification_dlq_url" {
+  value = aws_sqs_queue.notification_dlq.url
+}
