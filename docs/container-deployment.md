@@ -9,7 +9,7 @@ docker build -f apps/api/Dockerfile -t talentflow-api:local .
 docker build -f apps/web/Dockerfile -t talentflow-web:local .
 ```
 
-The web build accepts `VITE_API_URL`. Leave it empty when the browser should call the API on the same origin, or provide the public API origin (for example, `https://api.example.com`) when the API is hosted separately. Rebuild the web image after changing this build-time value.
+The web build accepts `VITE_API_URL`. Leave it empty only when an ingress proxy routes same-origin `/api/*` requests to the API service. The included Nginx configuration serves the SPA and does not proxy API requests by itself. Otherwise, provide the public API origin (for example, `https://api.example.com`) and set the API `WEB_ORIGIN` to the exact web origin. Rebuild the web image after changing this build-time value.
 
 ## API runtime configuration
 
