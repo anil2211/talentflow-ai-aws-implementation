@@ -83,8 +83,9 @@ async function processResume(resume: { id: string; candidateId: string; storageK
     validateResumeFileSignature(bytes, resume.mimeType);
   } catch (error) {
     const reason = error instanceof Error ? error.message : "Resume file signature validation failed.";
-    await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: resume.storageKey }));
     await prisma.resume.update({ where: { id: resume.id }, data: { status: "REJECTED", scanStartedAt: null, scanError: reason } });
+    try { await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: resume.storageKey })); }
+    catch (deleteError) { console.error("Invalid resume object remains in private quarantine for lifecycle cleanup:", deleteError); }
     try {
       await prisma.auditLog.create({ data: { action: "RESUME_REJECTED_INVALID_FILE", entityType: "RESUME", entityId: resume.id, metadata: { reason } } });
     } catch (auditError) { console.error("Unable to write invalid resume audit event:", auditError); }
@@ -93,11 +94,12 @@ async function processResume(resume: { id: string; candidateId: string; storageK
   const result = await scanBufferWithClamAV(bytes);
 
   if (!result.clean) {
-    await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: resume.storageKey }));
     await prisma.resume.update({ where: { id: resume.id }, data: {
       status: "REJECTED", scanStartedAt: null,
       scanError: `Malware detected: ${result.signature ?? "unknown signature"}`
     } });
+    try { await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: resume.storageKey })); }
+    catch (error) { console.error("Rejected malware object remains in private quarantine for lifecycle cleanup:", error); }
     try {
       await prisma.auditLog.create({ data: { action: "RESUME_REJECTED_MALWARE", entityType: "RESUME", entityId: resume.id, metadata: { signature: result.signature ?? "unknown" } } });
     } catch (error) { console.error("Unable to write malware rejection audit event:", error); }
