@@ -30,6 +30,5 @@ module "database" {
   allowed_security_group_ids = var.app_security_group_ids
   database_name              = var.database_name
   username                   = var.database_username
-  password                   = var.database_password
   tags                       = var.tags
 }
