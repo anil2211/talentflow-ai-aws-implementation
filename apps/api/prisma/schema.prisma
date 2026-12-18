@@ -131,6 +131,7 @@ model Resume {
   status       ResumeStatus @default(PENDING_SCAN)
   scanAttempts Int          @default(0) @map("scan_attempts")
   scanStartedAt DateTime?   @map("scan_started_at")
+  scanNextAttemptAt DateTime? @map("scan_next_attempt_at")
   scanError    String?      @map("scan_error")
   extractionStatus ExtractionStatus @default(PENDING) @map("extraction_status")
   extractionAttempts Int @default(0) @map("extraction_attempts")
