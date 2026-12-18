@@ -44,11 +44,94 @@ function Metric({ label, value, icon: Icon, hint }: { label: string; value: numb
 function Empty({ title, detail }: { title: string; detail: string }) {
   return <div className="px-6 py-16 text-center"><div className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-slate-100 text-slate-400"><FileText size={20}/></div><p className="mt-4 text-sm font-bold text-slate-700">{title}</p><p className="mt-1 text-xs text-slate-400">{detail}</p></div>;
 }
-function Login({ onLogin }: { onLogin: (email: string, password: string) => Promise<void> }) {
-  const [email, setEmail] = useState(""); const [password, setPassword] = useState("");
+function Login({ onLogin, onRegister }: { onLogin: (email: string, password: string) => Promise<void>; onRegister: (name: string, email: string, password: string) => Promise<void> }) {
+  const [email, setEmail] = useState(""); const [password, setPassword] = useState(""); const [name, setName] = useState(""); const [registerMode, setRegisterMode] = useState(false);
   const [busy, setBusy] = useState(false); const [error, setError] = useState("");
-  async function submit(event: FormEvent) { event.preventDefault(); setBusy(true); setError(""); try { await onLogin(email, password); } catch (e) { setError(e instanceof Error ? e.message : "Unable to sign in"); } finally { setBusy(false); } }
-  return <div className="flex min-h-screen items-center justify-center bg-[#f5f7fc] px-5 py-12"><div className="w-full max-w-[420px]"><div className="mb-8 flex items-center justify-center gap-3"><div className="grid h-11 w-11 place-items-center rounded-2xl bg-brand-600 text-white shadow-lg shadow-blue-200"><Command size={22}/></div><div><p className="font-[Manrope] text-xl font-extrabold text-ink-950">talentflow<span className="text-brand-600">.</span></p><p className="text-[9px] font-bold uppercase tracking-[.2em] text-slate-400">Intelligence suite</p></div></div><form onSubmit={submit} className="card p-8"><p className="eyebrow">Welcome back</p><h1 className="mt-2 font-[Manrope] text-2xl font-extrabold text-ink-950">Sign in to your workspace</h1><p className="mt-2 text-xs leading-5 text-slate-500">Use the administrator or recruiter account configured for this environment.</p>{error && <p role="alert" className="mt-5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs text-rose-700">{error}</p>}<label className="mt-6 block text-xs font-semibold text-slate-600">Work email<input required type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} className="field mt-2" placeholder="name@company.com"/></label><label className="mt-4 block text-xs font-semibold text-slate-600">Password<input required type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} className="field mt-2" placeholder="Enter your password"/></label><button disabled={busy} className="primary-button mt-6 w-full py-3 disabled:cursor-wait disabled:opacity-60">{busy ? "Signing in…" : "Sign in"}</button><p className="mt-5 text-center text-[10px] text-slate-400">Secure access · JWT authentication · Role-based permissions</p></form><p className="mt-5 text-center text-[10px] text-slate-400">TalentFlow AI · Recruitment operations platform</p></div></div>;
+  async function submit(event: FormEvent) { event.preventDefault(); setBusy(true); setError(""); try { if (registerMode) { if (password.length < 12) throw new Error("Password must contain at least 12 characters."); await onRegister(name, email, password); } else await onLogin(email, password); } catch (e) { setError(e instanceof Error ? e.message : "Unable to sign in"); } finally { setBusy(false); } }
+  return <div className="flex min-h-screen items-center justify-center bg-[#f5f7fc] px-5 py-12"><div className="w-full max-w-[420px]"><div className="mb-8 flex items-center justify-center gap-3"><div className="grid h-11 w-11 place-items-center rounded-2xl bg-brand-600 text-white shadow-lg shadow-blue-200"><Command size={22}/></div><div><p className="font-[Manrope] text-xl font-extrabold text-ink-950">talentflow<span className="text-brand-600">.</span></p><p className="text-[9px] font-bold uppercase tracking-[.2em] text-slate-400">Intelligence suite</p></div></div><form onSubmit={submit} className="card p-8"><p className="eyebrow">{registerMode ? "CANDIDATE REGISTRATION" : "WELCOME BACK"}</p><h1 className="mt-2 font-[Manrope] text-2xl font-extrabold text-ink-950">{registerMode ? "Create your candidate account" : "Sign in to your workspace"}</h1><p className="mt-2 text-xs leading-5 text-slate-500">{registerMode ? "Create an account to apply for roles and track your applications." : "Sign in with your recruiter, administrator or candidate account."}</p>{error && <p role="alert" className="mt-5 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-xs text-rose-700">{error}</p>}{registerMode && <label className="mt-6 block text-xs font-semibold text-slate-600">Full name<input required minLength={2} maxLength={120} autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} className="field mt-2" placeholder="Your full name"/></label>}<label className="mt-6 block text-xs font-semibold text-slate-600">Email<input required type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} className="field mt-2" placeholder="name@company.com"/></label><label className="mt-4 block text-xs font-semibold text-slate-600">Password<input required type="password" autoComplete={registerMode ? "new-password" : "current-password"} minLength={registerMode ? 12 : 1} value={password} onChange={(e) => setPassword(e.target.value)} className="field mt-2" placeholder="Enter your password"/></label><button disabled={busy} className="primary-button mt-6 w-full py-3 disabled:cursor-wait disabled:opacity-60">{busy ? "Please wait…" : registerMode ? "Create candidate account" : "Sign in"}</button><button type="button" onClick={() => { setRegisterMode(!registerMode); setError(""); }} className="mt-4 w-full text-xs font-semibold text-brand-700 hover:text-brand-800">{registerMode ? "Already registered? Sign in" : "New candidate? Create an account"}</button><p className="mt-5 text-center text-[10px] text-slate-400">Secure access · JWT authentication · Role-based permissions</p></form><p className="mt-5 text-center text-[10px] text-slate-400">TalentFlow AI · Recruitment operations platform</p></div></div>;
+}
+
+type CandidateProfile = { id: string; fullName: string; email: string; phone?: string | null; location?: string | null; skills: string[] };
+type CandidateApplication = { id: string; status: string; createdAt: string; job: { id: string; title: string; department: string; location: string } };
+type ResumeItem = { id: string; originalName: string; mimeType: string; sizeBytes: number; status: string; createdAt: string };
+
+function CandidatePortal({ user, token, onLogout }: { user: User; token: string; onLogout: () => void }) {
+  const [profile, setProfile] = useState<CandidateProfile | null>(null);
+  const [jobs, setJobs] = useState<Job[]>([]);
+  const [applications, setApplications] = useState<CandidateApplication[]>([]);
+  const [resumes, setResumes] = useState<ResumeItem[]>([]);
+  const [coverLetter, setCoverLetter] = useState("");
+  const [selectedJob, setSelectedJob] = useState<Job | null>(null);
+  const [file, setFile] = useState<File | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [tab, setTab] = useState<"jobs" | "applications" | "resumes">("jobs");
+
+  const load = useCallback(async () => {
+    setBusy(true); setError("");
+    try {
+      const [p, j, a, r] = await Promise.all([
+        request<ApiResult<CandidateProfile>>("/api/v1/candidates/me", token),
+        request<ApiResult<Job[]>>("/api/v1/jobs", token),
+        request<ApiResult<CandidateApplication[]>>("/api/v1/candidates/me/applications", token),
+        request<ApiResult<ResumeItem[]>>("/api/v1/resumes", token)
+      ]);
+      setProfile(p.data); setJobs(j.data); setApplications(a.data); setResumes(r.data);
+    } catch (e) { setError(e instanceof Error ? e.message : "Unable to load candidate portal"); }
+    finally { setBusy(false); }
+  }, [token]);
+  useEffect(() => { void load(); }, [load]);
+
+  async function apply(job: Job) {
+    if (!profile) return;
+    setBusy(true); setError(""); setNotice("");
+    try {
+      await request("/api/v1/applications", token, { method: "POST", body: JSON.stringify({
+        jobId: job.id, fullName: profile.fullName, email: profile.email,
+        phone: profile.phone ?? undefined, location: profile.location ?? undefined,
+        skills: profile.skills, coverLetter: coverLetter.trim() || undefined
+      }) });
+      setSelectedJob(null); setCoverLetter(""); setNotice("Application submitted. You can track its progress under My applications."); setTab("applications"); await load();
+    } catch (e) { setError(e instanceof Error ? e.message : "Unable to submit application"); }
+    finally { setBusy(false); }
+  }
+
+  async function uploadResume(event: FormEvent) {
+    event.preventDefault();
+    if (!file) return;
+    setBusy(true); setError(""); setNotice("");
+    try {
+      const mimeType = file.type === "application/pdf" ? "application/pdf" :
+        file.type === "application/vnd.openxmlformats-officedocument.wordprocessingml.document" ? file.type : "";
+      if (!mimeType) throw new Error("Only PDF and DOCX files are supported.");
+      if (file.size > 10 * 1024 * 1024) throw new Error("Resume must be 10 MB or smaller.");
+      const signed = await request<ApiResult<{ uploadUrl: string; storageKey: string; headers: Record<string, string> }>>(
+        "/api/v1/resumes/upload-url", token, { method: "POST", body: JSON.stringify({ fileName: file.name, mimeType, sizeBytes: file.size }) }
+      );
+      const put = await fetch(signed.data.uploadUrl, { method: "PUT", headers: signed.data.headers, body: file });
+      if (!put.ok) throw new Error("Secure storage upload failed. Please try again.");
+      await request("/api/v1/resumes/confirm", token, { method: "POST", body: JSON.stringify({
+        fileName: file.name, mimeType, sizeBytes: file.size, storageKey: signed.data.storageKey
+      }) });
+      setFile(null); setNotice("Resume uploaded and placed in the security-scanning queue."); await load();
+    } catch (e) { setError(e instanceof Error ? e.message : "Resume upload failed"); }
+    finally { setBusy(false); }
+  }
+
+  const tabs = [{ id: "jobs", label: "Open jobs" }, { id: "applications", label: "My applications" }, { id: "resumes", label: "My resumes" }] as const;
+  return <div className="min-h-screen bg-[#f7f8fc] text-ink-900">
+    <header className="border-b border-slate-200 bg-white"><div className="mx-auto flex max-w-6xl items-center justify-between px-5 py-4"><div><p className="font-[Manrope] text-lg font-extrabold text-ink-950">talentflow<span className="text-brand-600">.</span></p><p className="text-[10px] text-slate-400">Candidate portal</p></div><div className="flex items-center gap-3"><Avatar name={user.name} small/><span className="hidden text-xs font-semibold text-slate-600 sm:block">{user.name}</span><button onClick={onLogout} className="soft-button"><LogOut size={14}/> Sign out</button></div></div></header>
+    <main className="mx-auto max-w-6xl px-5 py-9"><div className="mb-7"><p className="eyebrow">CANDIDATE WORKSPACE</p><h1 className="mt-2 font-[Manrope] text-3xl font-extrabold tracking-tight text-ink-950">Welcome, {profile?.fullName ?? user.name}</h1><p className="mt-2 text-sm text-slate-500">Discover opportunities and keep track of your applications.</p></div>
+      {error && <div role="alert" className="mb-4 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">{error}</div>}
+      {notice && <div className="mb-4 rounded-xl border border-emerald-100 bg-emerald-50 p-3 text-xs text-emerald-700">{notice}</div>}
+      <div className="mb-6 flex flex-wrap gap-2">{tabs.map((item) => <button key={item.id} onClick={() => setTab(item.id)} className={tab === item.id ? "primary-button" : "soft-button"}>{item.label}</button>)}<button onClick={() => void load()} className="soft-button ml-auto" disabled={busy}>Refresh</button></div>
+      {tab === "jobs" && <section className="grid gap-4 md:grid-cols-2">{jobs.map((job) => <article key={job.id} className="card p-5"><div className="flex items-start justify-between gap-3"><div><h2 className="text-sm font-bold text-ink-950">{job.title}</h2><p className="mt-1 text-xs text-slate-500">{job.department} · {job.location}</p></div><span className="rounded-full bg-brand-50 px-2.5 py-1 text-[10px] font-semibold text-brand-700">{job.employment.replace("_", " ")}</span></div><p className="mt-4 text-xs text-slate-500">{job.applicants} applicants</p><button onClick={() => setSelectedJob(job)} className="primary-button mt-4">Apply for this role</button></article>)}{!jobs.length && <div className="card md:col-span-2"><Empty title="No open positions right now" detail="Please check back later for new opportunities."/></div>}</section>}
+      {tab === "applications" && <section className="card overflow-hidden"><div className="border-b border-slate-100 p-5"><h2 className="text-sm font-bold text-ink-950">Application history</h2><p className="mt-1 text-xs text-slate-400">Track each application submitted from this account.</p></div>{applications.length ? applications.map((item) => <div key={item.id} className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4"><div><p className="text-xs font-bold text-slate-800">{item.job.title}</p><p className="mt-1 text-[10px] text-slate-400">{item.job.department} · {item.job.location} · {date(item.createdAt)}</p></div><span className="rounded-full bg-slate-100 px-3 py-1.5 text-[10px] font-bold text-slate-600">{item.status}</span></div>) : <Empty title="No applications yet" detail="Browse open jobs and submit your first application."/></section>}
+      {tab === "resumes" && <section className="grid gap-5 lg:grid-cols-[.8fr_1.2fr]"><form onSubmit={uploadResume} className="card p-5"><h2 className="text-sm font-bold text-ink-950">Upload your resume</h2><p className="mt-1 text-xs leading-5 text-slate-500">PDF or DOCX · Maximum 10 MB. Files are stored privately and held for security scanning.</p><input type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="mt-5 block w-full text-xs text-slate-600 file:mr-3 file:rounded-lg file:border-0 file:bg-brand-50 file:px-3 file:py-2 file:text-xs file:font-semibold file:text-brand-700"/><button disabled={!file || busy} className="primary-button mt-4 disabled:opacity-50">{busy ? "Uploading…" : "Upload resume"}</button></form><div className="card overflow-hidden"><div className="border-b border-slate-100 p-5"><h2 className="text-sm font-bold text-ink-950">Uploaded files</h2></div>{resumes.length ? resumes.map((resume) => <div key={resume.id} className="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-4"><div className="flex items-center gap-3"><FileText className="text-slate-400" size={18}/><div><p className="text-xs font-semibold text-slate-700">{resume.originalName}</p><p className="mt-1 text-[10px] text-slate-400">{(resume.sizeBytes / 1024 / 1024).toFixed(2)} MB · {date(resume.createdAt)}</p></div></div><span className="rounded-full bg-amber-50 px-2.5 py-1 text-[10px] font-semibold text-amber-700">{resume.status.replace("_", " ")}</span></div>) : <Empty title="No resumes uploaded" detail="Upload a PDF or DOCX resume to your private profile."/></div></section>}
+    </main>
+    {selectedJob && <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4" onClick={() => setSelectedJob(null)}><form onSubmit={(e) => { e.preventDefault(); void apply(selectedJob); }} onClick={(e) => e.stopPropagation()} className="w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl"><h2 className="text-lg font-extrabold text-ink-950">Apply: {selectedJob.title}</h2><p className="mt-1 text-xs text-slate-500">Submitting as {profile?.email}</p><label className="mt-5 block text-xs font-semibold text-slate-600">Cover letter <span className="font-normal text-slate-400">(optional)</span><textarea rows={5} maxLength={10000} value={coverLetter} onChange={(e) => setCoverLetter(e.target.value)} className="field mt-2 resize-y" placeholder="Tell the hiring team why this role interests you."/></label><div className="mt-5 flex justify-end gap-2"><button type="button" className="soft-button" onClick={() => setSelectedJob(null)}>Cancel</button><button disabled={busy || !profile} className="primary-button">Submit application</button></div></form></div>}
+  </div>;
 }
 
 export default function App() {
@@ -123,7 +206,8 @@ export default function App() {
     catch (e) { setError(e instanceof Error ? e.message : "Unable to update application"); }
   }
 
-  if (!token || !user) return <Login onLogin={login}/>;
+  if (!token || !user) return <Login onLogin={login} onRegister={async (name, email, password) => { const result = await request<ApiResult<{ user: User; token: string }>>("/api/v1/auth/register", undefined, { method: "POST", body: JSON.stringify({ name, email, password }) }); localStorage.setItem("talentflow_token", result.data.token); localStorage.setItem("talentflow_user", JSON.stringify(result.data.user)); setToken(result.data.token); setUser(result.data.user); }} />;
+  if (user.role === "CANDIDATE") return <CandidatePortal user={user} token={token} onLogout={logout}/>;
   const sidebar = <aside className="flex h-full w-[258px] shrink-0 flex-col border-r border-slate-200/80 bg-white px-5 py-6"><div className="mb-10 flex items-center gap-3 px-1"><div className="grid h-10 w-10 place-items-center rounded-[14px] bg-brand-600 text-white shadow-lg shadow-blue-200"><Command size={21}/></div><div><div className="font-[Manrope] text-[17px] font-extrabold tracking-tight text-ink-950">talentflow<span className="text-brand-600">.</span></div><div className="text-[9px] font-bold uppercase tracking-[.2em] text-slate-400">Intelligence suite</div></div></div><div className="mb-3 px-3 text-[9px] font-bold uppercase tracking-[.17em] text-slate-400">Workspace</div><nav className="space-y-1">{nav.slice(0, 6).map(({ label, icon: Icon }) => <button key={label} onClick={() => { setSection(label); setMobileOpen(false); }} className={`nav-link w-full ${section === label ? "nav-link-active" : ""}`}><Icon size={17}/><span className="flex-1 text-left">{label}</span></button>)}</nav><div className="mb-3 mt-9 px-3 text-[9px] font-bold uppercase tracking-[.17em] text-slate-400">Manage</div><nav className="space-y-1">{nav.slice(6).map(({ label, icon: Icon }) => <button key={label} onClick={() => { setSection(label); setMobileOpen(false); }} className={`nav-link w-full ${section === label ? "nav-link-active" : ""}`}><Icon size={17}/><span className="flex-1 text-left">{label}</span></button>)}</nav><div className="mt-auto rounded-2xl bg-gradient-to-br from-ink-950 to-slate-700 p-4 text-white"><div className="mb-2 flex items-center gap-2 text-xs font-semibold"><Zap size={14} className="text-amber-300"/> AI workspace</div><p className="text-[10px] leading-relaxed text-slate-300">Transparent skills insights to support human-led hiring decisions.</p><button onClick={() => setSection("Resume screening")} className="mt-3 flex items-center gap-1 text-[10px] font-bold text-white">Explore screening <Sparkles size={12}/></button></div><div className="mt-5 flex items-center gap-3 border-t border-slate-100 pt-5"><Avatar name={user.name} small/><div className="min-w-0 flex-1"><p className="truncate text-xs font-bold text-slate-800">{user.name}</p><p className="text-[10px] text-slate-400">{user.role.toLowerCase()}</p></div><button onClick={logout} title="Sign out" className="text-slate-400 hover:text-rose-600"><LogOut size={17}/></button></div></aside>;
 
   const pageTitle: Record<Section, string> = { Overview: "Recruitment overview", "Job openings": "Job openings", Candidates: "Candidate directory", Applications: "Application pipeline", "Resume screening": "Resume screening", Interviews: "Interview schedule", Analytics: "Recruitment analytics", Settings: "Workspace settings" };
