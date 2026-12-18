@@ -23,8 +23,7 @@ async function processResume(resume: { id: string; storageKey: string; mimeType:
   const evidence = extractStructuredEvidence(text, parser);
   if (!validateResumeEvidence(text, evidence)) throw new Error("Extracted resume fields failed source-evidence validation.");
   await prisma.resume.update({ where: { id: resume.id }, data: {
-    extractionStatus: "COMPLETED", extractionAttempts: { increment: 0 },
-    extractionStartedAt: null, extractedData: evidence, extractedAt: new Date(), extractionError: null
+    extractionStatus: "COMPLETED", extractionStartedAt: null, extractedData: evidence, extractedAt: new Date(), extractionError: null
   } });
   try {
     await prisma.auditLog.create({ data: {
