@@ -83,7 +83,7 @@ async function processResume(resume: { id: string; candidateId: string; storageK
     validateResumeFileSignature(bytes, resume.mimeType);
   } catch (error) {
     const reason = error instanceof Error ? error.message : "Resume file signature validation failed.";
-    await prisma.resume.update({ where: { id: resume.id }, data: { status: "REJECTED", scanStartedAt: null, scanError: reason } });
+    await prisma.resume.update({ where: { id: resume.id }, data: { status: "REJECTED", scanStartedAt: null, scanNextAttemptAt: null, scanError: reason } });
     try { await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: resume.storageKey })); }
     catch (deleteError) { console.error("Invalid resume object remains in private quarantine for lifecycle cleanup:", deleteError); }
     try {
@@ -114,7 +114,7 @@ async function processResume(resume: { id: string; candidateId: string; storageK
     ServerSideEncryption: "AES256"
   }));
   await prisma.resume.update({ where: { id: resume.id }, data: {
-    storageKey: safeKey, status: "AVAILABLE", scanStartedAt: null, scanError: null
+    storageKey: safeKey, status: "AVAILABLE", scanStartedAt: null, scanNextAttemptAt: null, scanError: null
   } });
   try { await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: resume.storageKey })); }
   catch (error) { console.error("Clean resume was released but quarantine cleanup failed:", error); }
@@ -127,15 +127,15 @@ async function runBatch(): Promise<void> {
   const staleBefore = new Date(Date.now() - 15 * 60_000);
   await prisma.resume.updateMany({
     where: { status: "SCANNING", scanStartedAt: { lt: staleBefore } },
-    data: { status: "PENDING_SCAN", scanStartedAt: null, scanError: "Previous scan worker lease expired; retrying." }
+    data: { status: "PENDING_SCAN", scanStartedAt: null, scanNextAttemptAt: new Date(), scanError: "Previous scan worker lease expired; retrying." }
   });
   const pending = await prisma.resume.findMany({
-    where: { status: "PENDING_SCAN", scanAttempts: { lt: maxAttempts } },
+    where: { status: "PENDING_SCAN", scanAttempts: { lt: maxAttempts }, OR: [{ scanNextAttemptAt: null }, { scanNextAttemptAt: { lte: new Date() } }] },
     orderBy: { createdAt: "asc" }, take: 5
   });
   for (const item of pending) {
     const claim = await prisma.resume.updateMany({
-      where: { id: item.id, status: "PENDING_SCAN", scanAttempts: { lt: maxAttempts } },
+      where: { id: item.id, status: "PENDING_SCAN", scanAttempts: { lt: maxAttempts }, OR: [{ scanNextAttemptAt: null }, { scanNextAttemptAt: { lte: new Date() } }] },
       data: { status: "SCANNING", scanStartedAt: new Date(), scanAttempts: { increment: 1 }, scanError: null }
     });
     if (claim.count !== 1) continue;
@@ -146,7 +146,9 @@ async function runBatch(): Promise<void> {
       const message = error instanceof Error ? error.message.slice(0, 1000) : "Unknown scanning error";
       await prisma.resume.update({ where: { id: item.id }, data: {
         status: item.scanAttempts + 1 >= maxAttempts ? "SCAN_FAILED" : "PENDING_SCAN",
-        scanStartedAt: null, scanError: message
+        scanStartedAt: null,
+        scanNextAttemptAt: item.scanAttempts + 1 >= maxAttempts ? null : new Date(Date.now() + Math.min(60 * 60_000, 30_000 * (2 ** item.scanAttempts))),
+        scanError: message
       } });
       console.error(`Resume ${item.id} scan failed: ${message}`);
     }
