@@ -58,3 +58,19 @@ variable "app_security_group_ids" {
     error_message = "Provide at least one application security group ID before enabling RDS."
   }
 }
+
+variable "enable_public_alb" {
+  description = "Enable the paid public HTTPS Application Load Balancer. Disabled by default."
+  type        = bool
+  default     = false
+}
+
+variable "acm_certificate_arn" {
+  description = "ACM certificate ARN in the same AWS region as the ALB. Required when enable_public_alb is true."
+  type        = string
+  default     = ""
+  validation {
+    condition     = !var.enable_public_alb || can(regex("^arn:aws(-[a-z]+)?:acm:", var.acm_certificate_arn))
+    error_message = "Provide a valid ACM certificate ARN before enabling the public ALB."
+  }
+}
