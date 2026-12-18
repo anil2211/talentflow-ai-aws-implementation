@@ -1,0 +1,74 @@
+# Internship submission readiness checklist
+
+This document separates repository implementation from live-cloud and machine-specific verification. No AWS deployment, resource mutation or ECR image push is performed by the repository CI.
+
+## Implementation status
+
+| Workstream | Status | Evidence / boundary |
+|---|---|---|
+| SQS queues and DLQs | Implemented | Three encrypted processing queues with redrive policies and DLQ resources. |
+| Versioned queue event envelope | Implemented | Zod schema validates version, event UUID, event type, aggregate UUID and timestamp. |
+| Resume scan producer/consumer | Implemented | API publishes scan events; scan worker consumes them and retains PostgreSQL polling fallback. |
+| Extraction producer/consumer | Implemented | Clean scan publishes extraction event; extraction worker consumes with conditional DB claim and polling fallback. |
+| Notification producer/consumer | Implemented | Transactional outbox dispatcher publishes due notification IDs; consumer claims and delivers with SMTP; stale claims are recovered. |
+| Idempotency and DLQ integration | Partially complete | Conditional domain-state claims, duplicate-handler tests, failed-handler and failed-ack retry tests are present. Durable event-ID inbox and live SQS redrive/DLQ integration tests remain. |
+| ECS task definitions | Implemented | Fargate task definitions for API, web and scan/extraction/notification workers. |
+| ECS services | Implemented, gated | API/web services and three worker services; worker desired counts default to zero until dependencies are configured. |
+| ECS networking and ALB | Implemented, gated | Task security group accepts app ports only from ALB; HTTPS listener routes /api/* and /health to API and other paths to web. Fargate uses public subnets/public IPs as a NAT-cost trade-off. |
+| Candidate/recruiter browser E2E | Implemented | Playwright covers candidate registration, failed login, recruiter login and job-opening navigation. |
+| Responsive browser checks | Implemented | Candidate and recruiter layouts checked at 320, 375, 768, 1024, 1440 and 1920 CSS pixels. |
+| Security and failure-path review | Partially complete | API hardening, role-specific task IAM, upload controls, queue retry paths and frontend candidate/recruiter separation reviewed. Human threat model, dependency/secret audit and live authorization/malware tests remain release gates. |
+| Local database/Docker workflow | CI verified; user machine pending | GitHub Actions runs Docker Compose, Postgres migrations/seeding, API health and web HTTP readiness. The Windows developer machine still needs its own run. |
+| Submission documentation | Implemented | README, architecture/deployment, SQS consumer, security and this checklist document the current scope and limitations. |
+
+## Local verification on Windows
+
+From the repository root in PowerShell:
+
+```powershell
+Copy-Item .env.compose.example .env
+notepad .env
+```
+
+Set unique local values for JWT_SECRET and ADMIN_PASSWORD, then run:
+
+```powershell
+docker compose config
+docker compose up --build
+```
+
+Verify:
+- Web UI: http://localhost:5173
+- API health: http://localhost:3000/health
+- PostgreSQL migrations and seed completed in the migrate service logs.
+- Candidate registration and login work in the browser.
+- Recruiter login uses the ADMIN_EMAIL and ADMIN_PASSWORD values in .env.
+
+Stop containers without deleting the local database:
+
+```powershell
+docker compose down
+```
+
+Use `docker compose down -v` only when intentionally deleting the local database volume.
+
+Playwright browser tests:
+
+```powershell
+pnpm install
+pnpm exec playwright install chromium
+pnpm test:e2e
+```
+
+## Before any AWS release
+
+1. Review Terraform plan with the correct AWS account, region, certificate, domain, secrets, database and cost estimate.
+2. Build and scan immutable API/web images, then push only after separate explicit approval. CI intentionally does not push.
+3. Configure DATABASE_URL, JWT_SECRET and SMTP secrets; keep Secrets Manager environment selectors and execution-role secret ARNs synchronized.
+4. Provide reachable ClamAV daemon endpoint and SMTP service before setting worker desired counts above zero.
+5. Decide whether public-subnet Fargate with public IPs is acceptable. For private-only tasks, implement NAT or the required VPC endpoints before setting assign_public_ip=false.
+6. Add durable event-ID deduplication, long-running extraction visibility extension and live DLQ redrive tests.
+7. Verify candidate ownership/IDOR, recruiter authorization, malware rejection, SMTP retry/duplicate behavior, backups, alarms and rollback in an isolated test environment.
+8. Obtain explicit deployment approval before any Terraform apply or image push.
+
+All Terraform feature flags and ECS service creation remain disabled by default. No AWS resources are created or changed by CI.

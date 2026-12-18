@@ -155,6 +155,7 @@ This stack does not emulate S3, SQS, SMTP or ClamAV. Resume upload/scanning and 
 
 - [ECS deployment foundation](docs/ecs-deployment.md)
 - [Security review and release gates](docs/security-review.md)
+- [Internship submission readiness checklist](docs/submission-checklist.md)
 - [SQS consumer contract](docs/sqs-consumers.md)
 
 
