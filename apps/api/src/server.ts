@@ -2,6 +2,9 @@ import "dotenv/config";
 import cors from "cors";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
+import { randomUUID } from "node:crypto";
+import { HeadObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import type { RequestHandler } from "express";
 import express, { type ErrorRequestHandler } from "express";
 import helmet from "helmet";
@@ -15,6 +18,8 @@ const app = express();
 const prisma = new PrismaClient();
 const port = Number(process.env.PORT ?? 3000);
 const jwtSecret = process.env.JWT_SECRET;
+const resumeBucket = process.env.S3_RESUME_BUCKET;
+const s3 = new S3Client({ region: process.env.AWS_REGION ?? "ap-south-1" });
 const allowedOrigins = (process.env.WEB_ORIGIN ?? "http://localhost:5173")
   .split(",").map((origin) => origin.trim()).filter(Boolean);
 
@@ -47,6 +52,8 @@ const applicationSchema = z.object({
 });
 const registerSchema = z.object({ name: z.string().trim().min(2).max(120), email: z.string().trim().email().max(254).transform((value) => value.toLowerCase()), password: z.string().min(12).max(128) });
 const loginSchema = z.object({ email: z.string().trim().email().transform((value) => value.toLowerCase()), password: z.string().min(1).max(128) });
+const resumeUploadSchema = z.object({ fileName: z.string().trim().min(1).max(180), mimeType: z.enum(["application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"]), sizeBytes: z.number().int().positive().max(10 * 1024 * 1024) });
+const resumeConfirmSchema = resumeUploadSchema.extend({ storageKey: z.string().min(1).max(500) });
 const interviewSchema = z.object({
   applicationId: z.string().uuid(),
   scheduledAt: z.coerce.date(),
@@ -166,6 +173,52 @@ app.post("/api/v1/applications", async (req, res, next) => {
     }
     return next(error);
   }
+});
+
+
+app.post("/api/v1/resumes/upload-url", requireAuth, requireRole("CANDIDATE"), async (req, res, next) => {
+  const parsed = resumeUploadSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: "Resume must be a PDF or DOCX file no larger than 10 MB", details: parsed.error.flatten() });
+  if (!resumeBucket) return res.status(503).json({ error: "Resume storage is not configured" });
+  try {
+    const auth = (req as AuthenticatedRequest).auth!;
+    const candidate = await prisma.candidate.findUnique({ where: { userId: auth.userId }, select: { id: true } });
+    if (!candidate) return res.status(404).json({ error: "Candidate profile not found" });
+    const safeName = parsed.data.fileName.replace(/[^a-zA-Z0-9._-]/g, "_").slice(-120) || "resume";
+    const storageKey = `resumes/quarantine/${candidate.id}/${randomUUID()}-${safeName}`;
+    const command = new PutObjectCommand({ Bucket: resumeBucket, Key: storageKey, ContentType: parsed.data.mimeType, Metadata: { candidateid: candidate.id } });
+    const uploadUrl = await getSignedUrl(s3, command, { expiresIn: 300 });
+    return res.json({ data: { uploadUrl, storageKey, expiresIn: 300, headers: { "Content-Type": parsed.data.mimeType } } });
+  } catch (error) { return next(error); }
+});
+
+app.post("/api/v1/resumes/confirm", requireAuth, requireRole("CANDIDATE"), async (req, res, next) => {
+  const parsed = resumeConfirmSchema.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: "Invalid resume confirmation details" });
+  if (!resumeBucket) return res.status(503).json({ error: "Resume storage is not configured" });
+  try {
+    const auth = (req as AuthenticatedRequest).auth!;
+    const candidate = await prisma.candidate.findUnique({ where: { userId: auth.userId }, select: { id: true } });
+    if (!candidate) return res.status(404).json({ error: "Candidate profile not found" });
+    if (!parsed.data.storageKey.startsWith(`resumes/quarantine/${candidate.id}/`)) return res.status(403).json({ error: "Resume storage key does not belong to this candidate" });
+    const object = await s3.send(new HeadObjectCommand({ Bucket: resumeBucket, Key: parsed.data.storageKey }));
+    if (object.ContentLength !== parsed.data.sizeBytes || object.ContentType !== parsed.data.mimeType) return res.status(400).json({ error: "Uploaded object metadata does not match the submitted file details" });
+    const resume = await prisma.resume.create({ data: { candidateId: candidate.id, storageKey: parsed.data.storageKey, originalName: parsed.data.fileName, mimeType: parsed.data.mimeType, sizeBytes: parsed.data.sizeBytes, status: "PENDING_SCAN" } });
+    return res.status(201).json({ data: resume, message: "Resume received and held for security scanning." });
+  } catch (error) {
+    if (error instanceof PrismaClientKnownRequestError && error.code === "P2002") return res.status(409).json({ error: "This resume upload was already confirmed" });
+    return next(error);
+  }
+});
+
+app.get("/api/v1/resumes", requireAuth, requireRole("CANDIDATE"), async (req, res, next) => {
+  try {
+    const auth = (req as AuthenticatedRequest).auth!;
+    const candidate = await prisma.candidate.findUnique({ where: { userId: auth.userId }, select: { id: true } });
+    if (!candidate) return res.status(404).json({ error: "Candidate profile not found" });
+    const resumes = await prisma.resume.findMany({ where: { candidateId: candidate.id }, orderBy: { createdAt: "desc" }, select: { id: true, originalName: true, mimeType: true, sizeBytes: true, status: true, createdAt: true } });
+    return res.json({ data: resumes });
+  } catch (error) { return next(error); }
 });
 
 app.get("/api/v1/candidates", requireAuth, requireRole("ADMIN", "RECRUITER"), async (req, res, next) => {
