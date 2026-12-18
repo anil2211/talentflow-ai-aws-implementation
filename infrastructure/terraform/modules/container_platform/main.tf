@@ -112,6 +112,8 @@ locals {
     { name = "AWS_REGION", value = var.aws_region },
     { name = "S3_RESUME_BUCKET", value = var.resume_bucket_name },
     { name = "WEB_ORIGIN", value = var.web_origin },
+    { name = "CLAMAV_HOST", value = var.clamav_host },
+    { name = "CLAMAV_PORT", value = tostring(var.clamav_port) },
     { name = "SQS_RESUME_QUEUE_URL", value = var.queue_urls["SQS_RESUME_QUEUE_URL"] },
     { name = "SQS_EXTRACTION_QUEUE_URL", value = var.queue_urls["SQS_EXTRACTION_QUEUE_URL"] },
     { name = "SQS_NOTIFICATION_QUEUE_URL", value = var.queue_urls["SQS_NOTIFICATION_QUEUE_URL"] }

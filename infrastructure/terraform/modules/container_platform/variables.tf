@@ -108,3 +108,17 @@ variable "log_retention_days" {
   type = number
   default = 14
 }
+
+variable "clamav_host" {
+  description = "Reachable ClamAV daemon DNS name or IP used by the resume scan worker."
+  type = string
+  default = "clamav.internal"
+}
+variable "clamav_port" {
+  type = number
+  default = 3310
+  validation {
+    condition = var.clamav_port >= 1 && var.clamav_port <= 65535
+    error_message = "clamav_port must be a valid TCP port."
+  }
+}

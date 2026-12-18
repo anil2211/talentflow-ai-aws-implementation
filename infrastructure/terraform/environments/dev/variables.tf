@@ -109,3 +109,17 @@ variable "container_secret_environment" {
   type = map(string)
   default = {}
 }
+
+variable "clamav_host" {
+  description = "ClamAV daemon DNS name/IP reachable from Fargate task subnets."
+  type = string
+  default = "clamav.internal"
+}
+variable "clamav_port" {
+  type = number
+  default = 3310
+  validation {
+    condition = var.clamav_port >= 1 && var.clamav_port <= 65535
+    error_message = "clamav_port must be a valid TCP port."
+  }
+}
