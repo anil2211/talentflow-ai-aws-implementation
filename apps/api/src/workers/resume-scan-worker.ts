@@ -1,0 +1,148 @@
+import "dotenv/config";
+import { CopyObjectCommand, DeleteObjectCommand, GetObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { PrismaClient } from "@prisma/client";
+import net from "node:net";
+
+const prisma = new PrismaClient();
+const bucket = process.env.S3_RESUME_BUCKET;
+const region = process.env.AWS_REGION ?? "ap-south-1";
+const clamdHost = process.env.CLAMAV_HOST ?? "127.0.0.1";
+const clamdPort = Number(process.env.CLAMAV_PORT ?? 3310);
+const pollMs = Number(process.env.RESUME_SCAN_POLL_MS ?? 5000);
+const maxAttempts = Number(process.env.RESUME_SCAN_MAX_ATTEMPTS ?? 5);
+const s3 = new S3Client({ region });
+
+if (!bucket) throw new Error("S3_RESUME_BUCKET must be configured for the resume worker.");
+if (!Number.isInteger(clamdPort) || clamdPort < 1 || clamdPort > 65535) throw new Error("CLAMAV_PORT must be a valid TCP port.");
+if (!Number.isInteger(maxAttempts) || maxAttempts < 1 || maxAttempts > 20) throw new Error("RESUME_SCAN_MAX_ATTEMPTS must be between 1 and 20.");
+
+async function write(socket: net.Socket, chunk: Buffer): Promise<void> {
+  await new Promise<void>((resolve, reject) => {
+    socket.write(chunk, (error) => error ? reject(error) : resolve());
+  });
+}
+
+/** Sends a bounded resume buffer to clamd using the INSTREAM protocol. */
+export async function scanBufferWithClamAV(buffer: Buffer): Promise<{ clean: boolean; signature?: string }> {
+  return new Promise((resolve, reject) => {
+    const socket = net.createConnection({ host: clamdHost, port: clamdPort });
+    const response: Buffer[] = [];
+    let settled = false;
+    const finish = (error?: Error, result?: { clean: boolean; signature?: string }) => {
+      if (settled) return;
+      settled = true;
+      socket.destroy();
+      if (error) reject(error);
+      else resolve(result!);
+    };
+    socket.setTimeout(30_000, () => finish(new Error("ClamAV scan timed out.")));
+    socket.on("error", (error) => finish(error));
+    socket.on("data", (chunk) => {
+      response.push(Buffer.from(chunk));
+      const text = Buffer.concat(response).toString("utf8");
+      if (!text.includes("\0") && !text.includes("\n")) return;
+      if (text.includes(" FOUND")) finish(undefined, { clean: false, signature: text.replace(/\0|\n/g, "").trim() });
+      else if (text.includes(" OK")) finish(undefined, { clean: true });
+      else finish(new Error(`Unexpected ClamAV response: ${text.slice(0, 300)}`));
+    });
+    socket.on("connect", () => {
+      void (async () => {
+        try {
+          await write(socket, Buffer.from("zINSTREAM\0", "utf8"));
+          const chunkSize = 64 * 1024;
+          for (let offset = 0; offset < buffer.length; offset += chunkSize) {
+            const chunk = buffer.subarray(offset, Math.min(offset + chunkSize, buffer.length));
+            const length = Buffer.alloc(4);
+            length.writeUInt32BE(chunk.length, 0);
+            await write(socket, length);
+            await write(socket, chunk);
+          }
+          await write(socket, Buffer.alloc(4));
+        } catch (error) {
+          finish(error instanceof Error ? error : new Error("Unable to stream file to ClamAV."));
+        }
+      })();
+    });
+  });
+}
+
+function encodedCopySource(key: string): string {
+  return `/${bucket}/${key.split("/").map(encodeURIComponent).join("/")}`;
+}
+
+async function processResume(resume: { id: string; candidateId: string; storageKey: string; originalName: string; mimeType: string; sizeBytes: number; scanAttempts: number }): Promise<void> {
+  const object = await s3.send(new GetObjectCommand({ Bucket: bucket, Key: resume.storageKey }));
+  if (!object.Body) throw new Error("Resume object has an empty body.");
+  const bytes = Buffer.from(await object.Body.transformToByteArray());
+  if (bytes.length !== resume.sizeBytes) throw new Error("Stored resume size does not match the database record.");
+  const result = await scanBufferWithClamAV(bytes);
+
+  if (!result.clean) {
+    await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: resume.storageKey }));
+    await prisma.resume.update({ where: { id: resume.id }, data: {
+      status: "REJECTED", scanStartedAt: null,
+      scanError: `Malware detected: ${result.signature ?? "unknown signature"}`
+    } });
+    await prisma.auditLog.create({ data: { action: "RESUME_REJECTED_MALWARE", entityType: "RESUME", entityId: resume.id, metadata: { signature: result.signature ?? "unknown" } } });
+    return;
+  }
+
+  const safeKey = `resumes/clean/${resume.candidateId}/${resume.id}-${resume.originalName.replace(/[^a-zA-Z0-9._-]/g, "_").slice(-100)}`;
+  await s3.send(new CopyObjectCommand({
+    Bucket: bucket, Key: safeKey, CopySource: encodedCopySource(resume.storageKey),
+    ContentType: resume.mimeType, MetadataDirective: "REPLACE",
+    Metadata: { candidateid: resume.candidateId, scanstatus: "clean", scannedat: new Date().toISOString() },
+    ServerSideEncryption: "AES256"
+  }));
+  await prisma.resume.update({ where: { id: resume.id }, data: {
+    storageKey: safeKey, status: "AVAILABLE", scanStartedAt: null, scanError: null
+  } });
+  await s3.send(new DeleteObjectCommand({ Bucket: bucket, Key: resume.storageKey }));
+  await prisma.auditLog.create({ data: { action: "RESUME_SCAN_CLEAN", entityType: "RESUME", entityId: resume.id, metadata: { storageKey: safeKey, engine: "ClamAV" } } });
+}
+
+async function runBatch(): Promise<void> {
+  const staleBefore = new Date(Date.now() - 15 * 60_000);
+  await prisma.resume.updateMany({
+    where: { status: "SCANNING", scanStartedAt: { lt: staleBefore } },
+    data: { status: "PENDING_SCAN", scanStartedAt: null, scanError: "Previous scan worker lease expired; retrying." }
+  });
+  const pending = await prisma.resume.findMany({
+    where: { status: "PENDING_SCAN", scanAttempts: { lt: maxAttempts } },
+    orderBy: { createdAt: "asc" }, take: 5
+  });
+  for (const item of pending) {
+    const claim = await prisma.resume.updateMany({
+      where: { id: item.id, status: "PENDING_SCAN", scanAttempts: { lt: maxAttempts } },
+      data: { status: "SCANNING", scanStartedAt: new Date(), scanAttempts: { increment: 1 }, scanError: null }
+    });
+    if (claim.count !== 1) continue;
+    try {
+      await processResume({ ...item, scanAttempts: item.scanAttempts + 1 });
+      console.info(`Resume ${item.id} scan completed.`);
+    } catch (error) {
+      const message = error instanceof Error ? error.message.slice(0, 1000) : "Unknown scanning error";
+      await prisma.resume.update({ where: { id: item.id }, data: {
+        status: item.scanAttempts + 1 >= maxAttempts ? "SCAN_FAILED" : "PENDING_SCAN",
+        scanStartedAt: null, scanError: message
+      } });
+      console.error(`Resume ${item.id} scan failed: ${message}`);
+    }
+  }
+}
+
+let stopping = false;
+async function shutdown(): Promise<void> {
+  stopping = true;
+  await prisma.$disconnect();
+  process.exit(0);
+}
+process.on("SIGINT", () => void shutdown());
+process.on("SIGTERM", () => void shutdown());
+
+console.info("TalentFlow resume security worker started.");
+while (!stopping) {
+  try { await runBatch(); }
+  catch (error) { console.error("Resume scan batch failed:", error); }
+  await new Promise((resolve) => setTimeout(resolve, pollMs));
+}
