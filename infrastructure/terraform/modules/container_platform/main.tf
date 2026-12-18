@@ -12,16 +12,24 @@ data "aws_iam_policy_document" "ecs_task_assume_role" {
 resource "aws_ecr_repository" "api" {
   name                 = "${var.name}/api"
   image_tag_mutability = "IMMUTABLE"
-  image_scanning_configuration { scan_on_push = true }
-  encryption_configuration { encryption_type = "AES256" }
+  image_scanning_configuration {
+    scan_on_push = true
+  }
+  encryption_configuration {
+    encryption_type = "AES256"
+  }
   tags = merge(var.tags, { Component = "api" })
 }
 
 resource "aws_ecr_repository" "web" {
   name                 = "${var.name}/web"
   image_tag_mutability = "IMMUTABLE"
-  image_scanning_configuration { scan_on_push = true }
-  encryption_configuration { encryption_type = "AES256" }
+  image_scanning_configuration {
+    scan_on_push = true
+  }
+  encryption_configuration {
+    encryption_type = "AES256"
+  }
   tags = merge(var.tags, { Component = "web" })
 }
 
@@ -31,7 +39,12 @@ resource "aws_ecr_lifecycle_policy" "api" {
     rules = [{
       rulePriority = 1
       description  = "Retain only the most recent tagged API images."
-      selection = { tagStatus = "tagged", tagPrefixList = ["v"], countType = "imageCountMoreThan", countNumber = var.retained_release_images }
+      selection = {
+        tagStatus     = "tagged"
+        tagPrefixList = ["v"]
+        countType     = "imageCountMoreThan"
+        countNumber   = var.retained_release_images
+      }
       action = { type = "expire" }
     }]
   })
@@ -43,7 +56,12 @@ resource "aws_ecr_lifecycle_policy" "web" {
     rules = [{
       rulePriority = 1
       description  = "Retain only the most recent tagged web images."
-      selection = { tagStatus = "tagged", tagPrefixList = ["v"], countType = "imageCountMoreThan", countNumber = var.retained_release_images }
+      selection = {
+        tagStatus     = "tagged"
+        tagPrefixList = ["v"]
+        countType     = "imageCountMoreThan"
+        countNumber   = var.retained_release_images
+      }
       action = { type = "expire" }
     }]
   })
