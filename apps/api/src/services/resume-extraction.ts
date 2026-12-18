@@ -67,7 +67,10 @@ export function extractStructuredEvidence(text: string, parser: "pdfjs" | "mammo
 /** Verifies every extracted item is literally supported by the parsed source text. */
 export function validateResumeEvidence(text: string, evidence: ResumeEvidence): boolean {
   const normalized = text.toLocaleLowerCase();
-  return evidence.emails.every((email) => normalized.includes(email.toLocaleLowerCase()))
+  return evidence.textLength === text.length
+    && evidence.skills.length === evidence.skillEvidence.length
+    && evidence.skills.every((skill, index) => skill === evidence.skillEvidence[index]?.skill)
+    && evidence.emails.every((email) => normalized.includes(email.toLocaleLowerCase()))
     && evidence.phones.every((phone) => normalized.includes(phone.toLocaleLowerCase()))
     && evidence.skillEvidence.every((item) => normalized.includes(item.evidence.toLocaleLowerCase())
       && SKILL_CATALOG.includes(item.skill as typeof SKILL_CATALOG[number]));
