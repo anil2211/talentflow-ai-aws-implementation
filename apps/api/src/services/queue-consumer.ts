@@ -32,10 +32,21 @@ export async function runQueueConsumer(options: {
   const client = new SQSClient({ region: options.region ?? process.env.AWS_REGION ?? "ap-south-1" });
   try {
     while (!options.signal?.aborted) {
-      const response = await client.send(new ReceiveMessageCommand({
-        QueueUrl: options.queueUrl, MaxNumberOfMessages: 5, WaitTimeSeconds: 20,
-        VisibilityTimeout: 120, MessageAttributeNames: ["All"]
-      }));
+      let response;
+      try {
+        response = await client.send(new ReceiveMessageCommand({
+          QueueUrl: options.queueUrl, MaxNumberOfMessages: 5, WaitTimeSeconds: 20,
+          VisibilityTimeout: 120, MessageAttributeNames: ["All"]
+        }));
+      } catch (error) {
+        if (options.signal?.aborted) break;
+        console.error("SQS receive failed; retrying with backoff.", {
+          eventType: options.eventType,
+          error: error instanceof Error ? error.message : "Unknown SQS receive error"
+        });
+        await new Promise((resolve) => setTimeout(resolve, 5000));
+        continue;
+      }
       for (const message of response.Messages ?? []) {
         if (options.signal?.aborted) break;
         const outcome = await processQueueMessage(message, options.eventType, options.handler, async () => {
