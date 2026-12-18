@@ -1,0 +1,15 @@
+.git
+.github
+**/node_modules
+**/dist
+**/coverage
+**/.env
+**/.env.*
+!.env.example
+**/*.log
+**/.DS_Store
+**/tmp
+**/temp
+infrastructure/terraform/.terraform
+infrastructure/terraform/**/*.tfstate
+infrastructure/terraform/**/*.tfstate.*
