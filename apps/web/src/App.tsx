@@ -308,8 +308,11 @@ export default function App() {
         request<ApiResult<Application[]>>("/api/v1/applications", token),
         request<ApiResult<Interview[]>>("/api/v1/interviews", token)
       ]);
-      setOverview(stats.data); setJobs(jobResult.data); setCandidates(candidateResult.data);
-      setApplications(applicationResult.data); setInterviews(interviewResult.data);
+      setOverview(stats.data);
+      setJobs(Array.isArray(jobResult.data) ? jobResult.data : []);
+      setCandidates(Array.isArray(candidateResult.data) ? candidateResult.data : []);
+      setApplications(Array.isArray(applicationResult.data) ? applicationResult.data : []);
+      setInterviews(Array.isArray(interviewResult.data) ? interviewResult.data : []);
     } catch (e) {
       const message = e instanceof Error ? e.message : "Unable to load workspace";
       setError(message);
@@ -323,11 +326,15 @@ export default function App() {
     localStorage.setItem("talentflow_token", result.data.token); localStorage.setItem("talentflow_user", JSON.stringify(result.data.user));
     setToken(result.data.token); setUser(result.data.user);
   }
-  useEffect(() => { if (token) void load(); }, [token, load]);
+  useEffect(() => {
+    // Candidate pages load their own candidate-scoped resources. Do not invoke
+    // recruiter/admin analytics and directory endpoints for candidate tokens.
+    if (token && user && user.role !== "CANDIDATE") void load();
+  }, [token, user, load]);
 
-  const filteredJobs = useMemo(() => jobs.filter((job) => `${job.title} ${job.department} ${job.location}`.toLowerCase().includes(search.toLowerCase())), [jobs, search]);
-  const filteredCandidates = useMemo(() => candidates.filter((candidate) => `${candidate.fullName} ${candidate.email} ${candidate.skills.join(" ")}`.toLowerCase().includes(search.toLowerCase())), [candidates, search]);
-  const filteredApplications = useMemo(() => applications.filter((application) => `${application.candidate.fullName} ${application.job.title} ${application.status}`.toLowerCase().includes(search.toLowerCase())), [applications, search]);
+  const filteredJobs = useMemo(() => (Array.isArray(jobs) ? jobs : []).filter((job) => `${job.title} ${job.department} ${job.location}`.toLowerCase().includes(search.toLowerCase())), [jobs, search]);
+  const filteredCandidates = useMemo(() => (Array.isArray(candidates) ? candidates : []).filter((candidate) => `${candidate.fullName} ${candidate.email} ${candidate.skills.join(" ")}`.toLowerCase().includes(search.toLowerCase())), [candidates, search]);
+  const filteredApplications = useMemo(() => (Array.isArray(applications) ? applications : []).filter((application) => `${application.candidate.fullName} ${application.job.title} ${application.status}`.toLowerCase().includes(search.toLowerCase())), [applications, search]);
 
   async function createJob(event: FormEvent) {
     event.preventDefault(); setError(""); setNotice("");
