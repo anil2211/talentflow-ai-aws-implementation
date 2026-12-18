@@ -431,7 +431,7 @@ app.post("/api/v1/screening/match", requireAuth, requireRole("ADMIN", "RECRUITER
     return res.json({ data: {
       applicationId: application.id, candidate: { id: candidate.id, name: candidate.fullName },
       job: { id: job.id, title: job.title }, assessment, narrative,
-      disclaimer: "AI narrative is limited to declared skills and supplied evidence. The deterministic score is unchanged; a recruiter must review all context and make every hiring decision."
+      disclaimer: "AI narrative is limited to candidate-declared skills and source-validated extracted resume skills. The deterministic score is unchanged; a recruiter must review all context and make every hiring decision."
     } });
   } catch (error) { return next(error); }
 });
