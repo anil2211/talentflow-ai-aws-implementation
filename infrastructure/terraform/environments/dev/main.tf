@@ -11,4 +11,5 @@ module "storage" {
   name                               = "${var.project_name}-${var.environment}"
   tags                               = var.tags
   noncurrent_version_expiration_days = var.resume_version_retention_days
+  allowed_origins                    = var.web_origins
 }
