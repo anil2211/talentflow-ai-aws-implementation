@@ -59,7 +59,7 @@ async function request<T>(path: string, token?: string, init?: RequestInit): Pro
   const timeout = setTimeout(() => controller.abort(), 25_000);
   let response: Response;
   try {
-    response = await fetch(`${API.replace(/\\/$/, "")}${path}`, {
+    response = await fetch(`${API.replace(/\/$/, "")}${path}`, {
       ...init,
       signal: init?.signal ?? controller.signal,
       headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}), ...init?.headers }
