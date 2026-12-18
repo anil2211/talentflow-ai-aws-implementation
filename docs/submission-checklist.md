@@ -11,7 +11,7 @@ This document separates repository implementation from live-cloud and machine-sp
 | Resume scan producer/consumer | Implemented | API publishes scan events; scan worker consumes them and retains PostgreSQL polling fallback. |
 | Extraction producer/consumer | Implemented | Clean scan publishes extraction event; extraction worker consumes with conditional DB claim and polling fallback. |
 | Notification producer/consumer | Implemented | Transactional outbox dispatcher publishes due notification IDs; consumer claims and delivers with SMTP; stale claims are recovered. |
-| Idempotency and DLQ integration | Partially complete | Conditional domain-state claims, duplicate-handler tests, failed-handler and failed-ack retry tests are present. Durable event-ID inbox and live SQS redrive/DLQ integration tests remain. |
+| Idempotency and DLQ integration | Implemented in CI; AWS validation pending | Durable `processed_queue_events` inbox, domain-level claims, duplicate/failure unit tests and LocalStack redrive-to-DLQ integration. Live AWS IAM/redrive validation remains a release gate. |
 | ECS task definitions | Implemented | Five Fargate task definitions, per-component execution roles, per-task secrets and runtime IAM roles. |
 | ECS services | Implemented, gated | API/web and three worker services; all service resources remain disabled until explicit enablement and secret/image validation. |
 | ECS networking and ALB | Implemented, gated | Public-subnet Fargate with public IPs, ALB-only API/web ingress, API/web target groups and /api + /health routing. Private-subnet production topology remains a separate cost/security gate. |

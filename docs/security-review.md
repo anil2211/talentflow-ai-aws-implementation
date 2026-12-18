@@ -15,7 +15,7 @@
 - Dev Fargate wiring uses public subnets with public IPs to avoid NAT gateway cost. Task security groups have no public ingress and allow API/web ports only from the ALB; worker tasks have no ingress. This is a cost trade-off, not private-subnet isolation. Private-only deployment requires NAT or ECR, Logs, S3, SQS and Secrets Manager VPC endpoints.
 - The optional RDS security group still requires explicit ingress from the ECS task security group before managed database enablement.
 - Validate /health readiness, ALB target health, SQS visibility timeout and runtime permissions against the release image.
-- Add durable event-ID inbox/deduplication and verify the SQS visibility heartbeat against real long-running extraction jobs.
+- Verify SQS visibility heartbeat and DLQ redrive in a dedicated AWS test account; define a retention policy for processed_queue_events before high-volume production use.
 - SMTP send followed by SENT-state persistence remains at-least-once; a crash between them can duplicate mail.
 - Run dependency audit, secret scanning, IDOR/authorization tests, upload malware tests and a human-reviewed threat model against the release commit.
 

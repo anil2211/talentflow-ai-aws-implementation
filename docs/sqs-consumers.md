@@ -1,6 +1,6 @@
 # SQS consumer contract
 
-The shared runtime in `apps/api/src/services/queue-consumer.ts` provides long polling, event-envelope validation, event-type isolation, delete-after-success acknowledgement, and leave-for-redrive behavior when a message is malformed or its handler fails.
+The shared runtime in `apps/api/src/services/queue-consumer.ts` provides long polling, envelope validation, event-type isolation, delete-after-success acknowledgement, visibility heartbeat and leave-for-redrive behavior when a message is malformed or its handler fails.
 
 ## Connected event flows
 
@@ -8,29 +8,41 @@ The shared runtime in `apps/api/src/services/queue-consumer.ts` provides long po
 - `resume.extraction.requested`: after a clean scan, the scan worker publishes the resume ID. The extraction worker consumes the event and atomically claims an available resume before parsing it.
 - `notification.delivery.requested`: the notification worker dispatches due transactional outbox rows to SQS, then consumes the notification ID and atomically claims the pending outbox row before SMTP delivery.
 
-Set the corresponding `SQS_*_QUEUE_URL` environment variables and provide AWS SDK default credential-chain permissions to enable each consumer. If a resume queue URL is absent, its worker continues using the PostgreSQL polling path. Notification delivery uses PostgreSQL polling when `SQS_NOTIFICATION_QUEUE_URL` is absent. Resume workers retain the database polling loop as a recovery/fallback path even when SQS is enabled.
+All three workers wrap handlers with a durable Prisma inbox backed by `processed_queue_events`. Successfully handled event IDs are recorded uniquely; redelivery of the same event ID is acknowledged without repeating the handler. Domain-level conditional claims remain in place as a second idempotency layer. The PostgreSQL polling loops remain enabled as recovery paths for work whose queue delivery is lost or reaches a DLQ.
 
 ## Delivery and failure semantics
 
-- Standard SQS queues provide at-least-once delivery. Duplicate events are guarded by conditional database state transitions on each aggregate (resume status/attempt state and notification status/attempt state).
-- Messages are deleted only after the handler resolves successfully.
-- Malformed envelopes, unexpected event types, and failed handlers are not acknowledged. The configured queue redrive policy controls retry and DLQ routing.
-- Resume scanning/extraction failures also update durable database retry/failure state. The polling fallback can recover work even if a queue event reaches its DLQ.
-- Notification outbox dispatch applies a short dispatch lease to avoid flooding SQS with duplicate pending IDs. SMTP failures are persisted with exponential backoff and re-enqueued when due. SMTP send followed by a database update remains inherently at-least-once: a crash after SMTP accepts the message but before the SENT update can cause a duplicate email.
-- The consumer requests a 120-second visibility timeout and extends visibility every 60 seconds while a handler runs. This heartbeat reduces duplicate concurrent extraction, but it must still be verified with real cloud processing durations.
-- Unit tests exercise acknowledgement ordering, poison-message retention, and an idempotent-handler contract. They do not connect to AWS or prove live DLQ redrive behavior.
+- Standard SQS queues provide at-least-once delivery. The event inbox uses a unique event ID; resume and notification state transitions add aggregate-level idempotency.
+- Messages are deleted only after the handler and inbox write complete successfully.
+- Malformed envelopes, unexpected event types, failed handlers and failed inbox writes are not acknowledged. The configured redrive policy controls retries and DLQ routing.
+- The consumer requests a 120-second visibility timeout and extends it every 60 seconds while a handler runs. This reduces concurrent duplicate extraction when parsing takes longer than two minutes.
+- Notification outbox dispatch applies a short dispatch lease to avoid repeatedly publishing the same pending row. SMTP failures are persisted with exponential backoff and re-enqueued when due.
+- SMTP send followed by SENT-state persistence remains at-least-once: a process crash after SMTP accepts the message but before the database update can still cause a duplicate email.
+- The inbox table grows over time. Define an operational retention/partitioning policy before high-volume production use; do not purge events within the maximum SQS redrive/replay window.
 
-## Remaining production gates
+## Integration tests
 
-- Add durable event-ID inbox/deduplication and verify heartbeat behavior with long-running jobs.
-- Add local integration tests with an SQS-compatible service or a dedicated AWS test account to verify redrive/DLQ behavior. No AWS test resources are created by this repository's CI.
-- Keep the PostgreSQL polling fallback enabled until the queue retry/DLQ path is verified end-to-end.
+- Unit tests cover acknowledgement ordering, malformed/wrong-type messages, handler failures, duplicate event IDs and inbox write failures.
+- CI starts LocalStack SQS and verifies an unacknowledged poison message is moved to its configured DLQ after the redrive receive limit.
+- LocalStack validates queue/redrive semantics but does not prove IAM policies, AWS regional behavior or production account configuration. A dedicated AWS test account validation remains a release gate.
 
 ## Local checks
 
 ```powershell
 pnpm --filter @talentflow/api test
 pnpm --filter @talentflow/api typecheck
+```
+
+The SQS integration test is skipped unless `SQS_TEST_ENDPOINT_URL` is set. For a local test instance:
+
+```powershell
+docker run --rm -d --name talentflow-localstack -p 4566:4566 -e SERVICES=sqs -e DEFAULT_REGION=us-east-1 localstack/localstack:3.8
+$env:SQS_TEST_ENDPOINT_URL = "http://localhost:4566"
+$env:AWS_ACCESS_KEY_ID = "test"
+$env:AWS_SECRET_ACCESS_KEY = "test"
+$env:AWS_REGION = "us-east-1"
+pnpm --filter @talentflow/api test
+docker stop talentflow-localstack
 ```
 
 These tests do not contact AWS or create AWS resources.
