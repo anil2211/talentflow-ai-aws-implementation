@@ -1,0 +1,16 @@
+node_modules/
+.pnpm-store/
+dist/
+build/
+coverage/
+.env
+.env.*
+!.env.example
+!.env.test.example
+.terraform/
+*.tfstate
+*.tfstate.*
+crash.log
+.DS_Store
+.vscode/*
+!.vscode/extensions.json
