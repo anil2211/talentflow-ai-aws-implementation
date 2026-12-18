@@ -5,3 +5,10 @@ module "network" {
   availability_zones = ["${var.aws_region}a", "${var.aws_region}b"]
   tags = var.tags
 }
+
+module "storage" {
+  source = "../../modules/storage"
+  name = "${var.project_name}-${var.environment}"
+  tags = var.tags
+  noncurrent_version_expiration_days = var.resume_version_retention_days
+}
