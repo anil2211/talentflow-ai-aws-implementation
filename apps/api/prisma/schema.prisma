@@ -133,6 +133,8 @@ model Resume {
   scanStartedAt DateTime?   @map("scan_started_at")
   scanError    String?      @map("scan_error")
   extractionStatus ExtractionStatus @default(PENDING) @map("extraction_status")
+  extractionAttempts Int @default(0) @map("extraction_attempts")
+  extractionStartedAt DateTime? @map("extraction_started_at")
   extractedData Json?        @map("extracted_data")
   extractedAt   DateTime?    @map("extracted_at")
   extractionError String?    @map("extraction_error")
