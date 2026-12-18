@@ -10,7 +10,8 @@ A full-stack recruitment and talent-management platform with a React + Tailwind 
 - **API:** Express, TypeScript, Helmet, CORS allowlist, JSON payload limits and API rate limiting.
 - **Database:** PostgreSQL with Prisma schema and initial migration for users, jobs, candidates, applications, resumes, interviews and audit logs.
 - **API endpoints:** candidate registration/login with bcrypt password hashing and expiring JWTs; role-guarded recruiter operations; job creation, candidate application intake, candidate listing, application pipeline/stage changes, interview listing/creation, resume presigned upload intake, deterministic skill matching and overview analytics.
-- **Infrastructure:** Terraform foundation for VPC and public/private subnet tiers, private encrypted/versioned S3 resume storage with CORS and quarantine expiry, and encrypted SQS processing/DLQ queues with CloudWatch alarms. Encrypted SQS queues and versioned event producers are present for resume-scan requests (API upload confirmation) and extraction requests (after a clean scan). The current scan and extraction workers still use PostgreSQL claim/poll loops as the processing path and recovery fallback; SQS consumers, notification dispatch integration and end-to-end queue idempotency/DLQ tests are not yet complete. RDS and HTTPS ALB modules are implemented but disabled by default because they incur ongoing AWS charges; application compute (ECS/EC2), IAM secret access and worker-to-SQS event consumption remain future work. No AWS resources are created automatically.
+- **Infrastructure:** Terraform foundation for VPC and public/private subnet tiers, private encrypted/versioned S3 resume storage, encrypted SQS processing/DLQ queues and CloudWatch alarms. Optional ECS cluster, ECR repositories and task IAM foundation are available behind a disabled-by-default flag. ECS task definitions/services, task networking and ALB web/API routing are not implemented yet. No AWS resources are created automatically.
+- **Queue processing:** Versioned event producers and SQS consumers are wired for resume scan and extraction. The notification worker dispatches transactional outbox rows to SQS and consumes notification events when `SQS_NOTIFICATION_QUEUE_URL` is configured. Database polling remains active as a recovery/fallback path. Delivery is at-least-once; durable database event-ID deduplication and live AWS DLQ integration tests are still pending. See [SQS consumer contract](docs/sqs-consumers.md).
 - **CI:** GitHub Actions typecheck, unit tests, web/API build and Terraform format/validation workflow.
 
 The web workspace supports administrator/recruiter login and candidate self-registration. Candidates can browse open jobs, submit applications tied to their authenticated profile, track their own application statuses, edit their profile and upload PDF/DOCX resumes into private quarantine storage. The candidate and recruiter workspaces use responsive layouts for mobile, tablet and desktop. Configure ADMIN_EMAIL, ADMIN_PASSWORD, JWT_SECRET and DATABASE_URL on the API, then run the seed command to bootstrap the administrator. The skill score is a transparent deterministic requirements-overlap baseline. Optional Ollama narrative generation can only select source-backed matched/missing skills and cannot change the score or make hiring decisions. Recruiter review is mandatory. The authenticated dashboard loads overview metrics, job openings, candidate profiles, application pipeline and interviews from the API. Job creation, application-stage updates and recruiter evidence reviews are connected to protected API endpoints. The optional Ollama narrative is constrained to declared and source-validated extracted skill evidence and falls back deterministically.
@@ -63,7 +64,7 @@ Configure `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, optional `SMTP_USER`/`SMTP_PA
 pnpm --filter @talentflow/api worker:notifications
 ```
 
-Without SMTP configuration, email events remain in the database outbox and are not silently discarded.
+Without SMTP configuration, the notification worker will not start; email events remain in the database outbox. Set `SQS_NOTIFICATION_QUEUE_URL` to enable outbox dispatch through SQS, or leave it unset to use the database polling fallback.
 
 5. Start the web and API workspaces:
 
@@ -110,7 +111,7 @@ API readiness: http://localhost:3000/health
 - Screening keeps the deterministic skills-overlap score authoritative. Optional Ollama output can only select from validated evidence; no AI output can automatically reject or hire a candidate. Recruiter review is mandatory.
 - Application submission, application stage changes and interview scheduling create transactional email-outbox events. Actual email delivery requires valid SMTP configuration and the notification worker.
 - Recruiters can schedule interviews and candidates can view their interview details and meeting link in the candidate portal. Audit logging covers key application, resume and interview actions; it is not yet a complete compliance audit trail.
-- RDS and HTTPS ALB modules are opt-in and disabled by default. ECS/EC2 hosting, application IAM access to the RDS-managed secret, and SQS event consumption remain future work.
+- RDS, HTTPS ALB and the ECS/ECR foundation are opt-in and disabled by default. ECS task definitions/services, ALB routing to API/web, production secrets wiring, and least-privilege split IAM roles remain incomplete.
 - Review Terraform plans and AWS pricing before applying infrastructure. RDS, ALB, NAT Gateway, compute, storage, requests and data transfer can incur charges.
 - Never run `terraform apply` or `terraform destroy` without explicit approval.
 
@@ -119,6 +120,8 @@ API readiness: http://localhost:3000/health
 - [Architecture](docs/architecture.md)
 - [Development notes](docs/development.md)
 - [Terraform](infrastructure/terraform/README.md)
+- [Container deployment](docs/container-deployment.md)
+- [SQS consumer contract](docs/sqs-consumers.md)
 
 ## Verification status
 

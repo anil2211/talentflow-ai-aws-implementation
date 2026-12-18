@@ -35,7 +35,9 @@ The API image is not a worker supervisor. Run the existing worker entry points a
 
 The runtime image currently includes workspace dependencies and Prisma CLI so these commands can be invoked from a task override. ClamAV must be reachable by the resume-scan worker using its configured scanner endpoint. SMTP credentials and S3 access must be supplied only to the workers that need them.
 
-**Important:** workers currently poll PostgreSQL; Terraform's SQS queue is provisioned but is not yet connected to worker producers/consumers. Do not claim event-driven SQS processing until that integration and its retry/idempotency tests are complete.
+When queue URLs are configured, the scan and extraction workers consume their corresponding SQS event types while retaining PostgreSQL claim/poll processing as a recovery path. The notification worker dispatches due transactional outbox rows to SQS and consumes notification delivery events. Configure `SQS_RESUME_QUEUE_URL`, `SQS_EXTRACTION_QUEUE_URL` and `SQS_NOTIFICATION_QUEUE_URL` with the respective processing queue URLs, plus `AWS_REGION` and task IAM permissions. Leave queue URLs unset for local database-polling mode.
+
+SQS delivery is at-least-once. The consumer deletes messages only after handlers resolve; failed or malformed messages are left for retry and the queue redrive policy. Durable database deduplication by `eventId`, visibility extension for long-running extraction, and live AWS DLQ integration tests remain required before production queue-only operation. The PostgreSQL polling fallback must remain enabled until those controls are completed.
 
 ## Security and deployment boundaries
 
