@@ -48,19 +48,26 @@ API readiness: http://localhost:3000/health
 
 | Method | Endpoint | Purpose |
 |---|---|---|
-| POST | `/api/v1/auth/register` | Candidate account registration |\n| POST | `/api/v1/auth/login` | Email/password login; returns an expiring JWT |\n| GET | `/health` | API and database readiness |
+| POST | `/api/v1/auth/register` | Candidate account registration |
+| POST | `/api/v1/auth/login` | Email/password login; returns an expiring JWT |
+| GET | `/health` | API and database readiness |
 | GET | `/api/v1/jobs` | List open jobs |
 | POST | `/api/v1/jobs` | Create a job |
 | POST | `/api/v1/applications` | Submit a candidate application |
-| POST | `/api/v1/resumes/upload-url` | Candidate-owned presigned S3 upload URL (PDF/DOCX, max 10 MB) |\n| POST | `/api/v1/resumes/confirm` | Verify uploaded object and record it as PENDING_SCAN |\n| GET | `/api/v1/resumes` | Candidate's resume metadata and scan state |\n| GET | `/api/v1/candidates` | Paginated candidate directory |
+| POST | `/api/v1/resumes/upload-url` | Candidate-owned presigned S3 upload URL (PDF/DOCX, max 10 MB) |
+| POST | `/api/v1/resumes/confirm` | Verify uploaded object and record it as PENDING_SCAN |
+| GET | `/api/v1/resumes` | Candidate's resume metadata and scan state |
+| GET | `/api/v1/candidates` | Paginated candidate directory |
 | GET | `/api/v1/interviews` | Upcoming scheduled interviews |
-| POST | `/api/v1/interviews` | Schedule an interview |\n| POST | `/api/v1/screening/match` | Deterministic skill-overlap assessment for recruiters |
+| POST | `/api/v1/interviews` | Schedule an interview |
+| POST | `/api/v1/screening/match` | Deterministic skill-overlap assessment for recruiters |
 | GET | `/api/v1/analytics/overview` | Recruitment overview counts |
 
 ## Security and production readiness
 
 - Configure a restrictive `WEB_ORIGIN` allowlist and strong secrets through the hosting provider's secret manager.
-- Recruiter endpoints require a JWT with ADMIN or RECRUITER role. Candidate self-registration only creates CANDIDATE accounts. Bootstrap an administrator using ADMIN_NAME, ADMIN_EMAIL and ADMIN_PASSWORD in a protected environment, then run the seed command.\n- Configure JWT_SECRET with at least 32 random characters. The current API foundation does **not yet include malware scanning, production AI screening, email delivery or full audit-event coverage**. Do not expose the application as production-ready until those controls are implemented and reviewed.
+- Recruiter endpoints require a JWT with ADMIN or RECRUITER role. Candidate self-registration only creates CANDIDATE accounts. Bootstrap an administrator using ADMIN_NAME, ADMIN_EMAIL and ADMIN_PASSWORD in a protected environment, then run the seed command.
+- Configure JWT_SECRET with at least 32 random characters. The current API foundation does **not yet include malware scanning, production AI screening, email delivery or full audit-event coverage**. Do not expose the application as production-ready until those controls are implemented and reviewed.
 - Resume files and real candidate data must never be committed to Git.
 - Resume uploads use short-lived presigned S3 URLs and are recorded as `PENDING_SCAN`. A malware-scanning/quarantine-release worker is not implemented yet; never make these files downloadable or available to recruiters until a scanner marks them safe.
 - Review Terraform plans and AWS pricing before applying infrastructure. RDS, NAT Gateway, ALB, EC2 and data transfer can incur charges.
