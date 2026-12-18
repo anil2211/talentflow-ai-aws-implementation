@@ -29,3 +29,18 @@ output "database_master_user_secret_arn" {
   description = "Secrets Manager ARN for the RDS-managed master credential."
   value       = try(module.database[0].master_user_secret_arn, null)
 }
+
+output "application_load_balancer_dns" {
+  description = "Public HTTPS ALB DNS name when enabled."
+  value       = try(module.load_balancer[0].dns_name, null)
+}
+
+output "application_load_balancer_security_group_id" {
+  description = "ALB security group ID when enabled."
+  value       = try(module.load_balancer[0].security_group_id, null)
+}
+
+output "application_target_group_arn" {
+  description = "Application target group ARN for the future ECS/EC2 service."
+  value       = try(module.load_balancer[0].target_group_arn, null)
+}
