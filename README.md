@@ -13,7 +13,7 @@ A full-stack recruitment and talent-management platform with a React + Tailwind 
 - **Infrastructure:** Terraform foundation for VPC and public/private subnet tiers plus a private, encrypted, versioned S3 resume bucket with TLS-only policy and lifecycle rules. No AWS resources are created automatically.
 - **CI:** GitHub Actions typecheck, unit tests, web/API build and Terraform format/validation workflow.
 
-The web workspace requires an administrator/recruiter login. Configure ADMIN_EMAIL, ADMIN_PASSWORD, JWT_SECRET and DATABASE_URL on the API, then run the seed command to bootstrap the administrator. The skill-matching endpoint is a transparent deterministic requirements-overlap baseline, not an LLM. It must support recruiter review and must never automatically reject candidates. The authenticated dashboard now loads overview metrics, job openings, candidate profiles, application pipeline and interviews from the API. Job creation and application-stage updates are connected to protected API endpoints. Historical trend charts and notification delivery are not yet implemented.
+The web workspace supports administrator/recruiter login and candidate self-registration. Candidates can browse open jobs, submit applications tied to their authenticated profile, track their own application statuses and upload PDF/DOCX resumes into private quarantine storage. Configure ADMIN_EMAIL, ADMIN_PASSWORD, JWT_SECRET and DATABASE_URL on the API, then run the seed command to bootstrap the administrator. The skill-matching endpoint is a transparent deterministic requirements-overlap baseline, not an LLM. It must support recruiter review and must never automatically reject candidates. The authenticated dashboard now loads overview metrics, job openings, candidate profiles, application pipeline and interviews from the API. Job creation and application-stage updates are connected to protected API endpoints. Historical trend charts and notification delivery are not yet implemented.
 
 ## Local development
 
@@ -56,7 +56,7 @@ API readiness: http://localhost:3000/health
 | POST | `/api/v1/users/recruiters` | Admin provisions a recruiter account |
 | GET | `/api/v1/applications` | Recruiter application pipeline |
 | PATCH | `/api/v1/applications/:id/status` | Update application stage and write audit event |
-| POST | `/api/v1/applications` | Submit a candidate application |
+| POST | `/api/v1/applications` | Submit an application as the authenticated candidate; identity is derived from the JWT |\n| GET | `/api/v1/candidates/me` | Candidate's own profile |\n| GET | `/api/v1/candidates/me/applications` | Candidate's own application history |
 | POST | `/api/v1/resumes/upload-url` | Candidate-owned presigned S3 upload URL (PDF/DOCX, max 10 MB) |
 | POST | `/api/v1/resumes/confirm` | Verify uploaded object and record it as PENDING_SCAN |
 | GET | `/api/v1/resumes` | Candidate's resume metadata and scan state |
@@ -69,7 +69,7 @@ API readiness: http://localhost:3000/health
 ## Security and production readiness
 
 - Configure a restrictive `WEB_ORIGIN` allowlist and strong secrets through the hosting provider's secret manager.
-- Recruiter endpoints require a JWT with ADMIN or RECRUITER role. Candidate self-registration only creates CANDIDATE accounts. Bootstrap an administrator using ADMIN_NAME, ADMIN_EMAIL and ADMIN_PASSWORD in a protected environment, then run the seed command.
+- Recruiter endpoints require a JWT with ADMIN or RECRUITER role. Candidate self-registration only creates CANDIDATE accounts. Application submission and resume operations require a candidate JWT; application identity is never accepted from the request body. Bootstrap an administrator using ADMIN_NAME, ADMIN_EMAIL and ADMIN_PASSWORD in a protected environment, then run the seed command.
 - Configure JWT_SECRET with at least 32 random characters. The current application does **not yet include malware scanning, LLM-based resume screening, email delivery, complete interview scheduling UI or full audit-event coverage**. Do not expose the application as production-ready until those controls are implemented and reviewed.
 - Resume files and real candidate data must never be committed to Git.
 - Resume uploads use short-lived presigned S3 URLs and are recorded as `PENDING_SCAN`. A malware-scanning/quarantine-release worker is not implemented yet; never make these files downloadable or available to recruiters until a scanner marks them safe.
