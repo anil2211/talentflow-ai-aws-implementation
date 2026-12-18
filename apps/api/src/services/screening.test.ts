@@ -20,7 +20,7 @@ testCase("uses deterministic evidence when AI is disabled", async () => {
 testCase("accepts Ollama narrative only when it stays within supplied evidence", async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async () => new Response(JSON.stringify({
-    response: JSON.stringify({ summary: "AWS is listed; Terraform is not listed.", strengths: ["aws"], gaps: ["terraform"] })
+    response: JSON.stringify({ strengths: ["aws"], gaps: ["terraform"] })
   }), { status: 200, headers: { "Content-Type": "application/json" } });
   try {
     const result = await createScreeningNarrative(input, { provider: "ollama", baseUrl: "http://ollama.test", model: "test-model" });
@@ -34,7 +34,7 @@ testCase("accepts Ollama narrative only when it stays within supplied evidence",
 testCase("falls back when Ollama invents candidate evidence", async () => {
   const originalFetch = globalThis.fetch;
   globalThis.fetch = async () => new Response(JSON.stringify({
-    response: JSON.stringify({ summary: "Candidate has Kubernetes.", strengths: ["kubernetes"], gaps: [] })
+    response: JSON.stringify({ strengths: ["kubernetes"], gaps: [] })
   }), { status: 200, headers: { "Content-Type": "application/json" } });
   try {
     const result = await createScreeningNarrative(input, { provider: "ollama", baseUrl: "http://ollama.test", model: "test-model" });
