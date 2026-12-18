@@ -88,9 +88,7 @@ function CandidatePortal({ user, token, onLogout }: { user: User; token: string;
     setBusy(true); setError(""); setNotice("");
     try {
       await request("/api/v1/applications", token, { method: "POST", body: JSON.stringify({
-        jobId: job.id, fullName: profile.fullName, email: profile.email,
-        phone: profile.phone ?? undefined, location: profile.location ?? undefined,
-        skills: profile.skills, coverLetter: coverLetter.trim() || undefined
+        jobId: job.id, coverLetter: coverLetter.trim() || undefined
       }) });
       setSelectedJob(null); setCoverLetter(""); setNotice("Application submitted. You can track its progress under My applications."); setTab("applications"); await load();
     } catch (e) { setError(e instanceof Error ? e.message : "Unable to submit application"); }
