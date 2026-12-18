@@ -182,6 +182,7 @@ model EmailNotification {
   status     NotificationStatus @default(PENDING)
   attempts   Int                @default(0)
   processingStartedAt DateTime? @map("processing_started_at")
+  nextAttemptAt DateTime? @map("next_attempt_at")
   lastError  String?            @map("last_error")
   createdAt  DateTime           @default(now()) @map("created_at")
   sentAt     DateTime?          @map("sent_at")
