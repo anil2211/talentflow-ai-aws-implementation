@@ -111,3 +111,18 @@ for (const width of [320, 375, 768, 1024, 1440, 1920]) {
     expect(dimensions.content).toBeLessThanOrEqual(dimensions.viewport + 1);
   });
 }
+
+for (const width of [320, 375, 768, 1024, 1440, 1920]) {
+  test("recruiter workspace responsive layout at " + width + "px", async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await mockRecruiterApi(page);
+    await page.addInitScript(({ user }) => {
+      localStorage.setItem("talentflow_token", "recruiter-test-token");
+      localStorage.setItem("talentflow_user", JSON.stringify(user));
+    }, { user: recruiter });
+    await page.goto("/");
+    await expect(page.getByRole("heading", { name: "Recruitment overview" })).toBeVisible();
+    const dimensions = await page.evaluate(() => ({ viewport: document.documentElement.clientWidth, content: document.documentElement.scrollWidth }));
+    expect(dimensions.content).toBeLessThanOrEqual(dimensions.viewport + 1);
+  });
+}

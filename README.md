@@ -126,3 +126,33 @@ API readiness: http://localhost:3000/health
 ## Verification status
 
 Features are committed incrementally. A GitHub commit is not proof that a feature has passed a local build, integration test or production deployment. Check the Actions tab for the latest CI result before treating the current revision as verified.
+
+
+## Browser E2E and responsive checks
+
+Install dependencies, then run the Chromium browser tests:
+
+```bash
+pnpm exec playwright install chromium
+pnpm test:e2e
+```
+
+The tests mock HTTP responses and cover candidate registration, failed login handling, recruiter login/navigation, and candidate/recruiter layout overflow checks at 320, 375, 768, 1024, 1440 and 1920 CSS pixels. They do not replace API/database integration tests or manual assistive-technology review.
+
+## Docker Compose local stack
+
+Copy .env.compose.example to .env, replace the JWT and admin password values, then run:
+
+```powershell
+docker compose up --build
+```
+
+Compose starts PostgreSQL, applies Prisma migrations, seeds sample jobs/admin and starts API/web. Open http://localhost:5173; API health is http://localhost:3000/health. Stop with docker compose down. Use docker compose down -v only when intentionally deleting the local database volume.
+
+This stack does not emulate S3, SQS, SMTP or ClamAV. Resume upload/scanning and notification delivery need their external services and credentials. The stack does not create AWS resources.
+
+## Additional implementation notes
+
+- [ECS deployment foundation](docs/ecs-deployment.md)
+- [Security review and release gates](docs/security-review.md)
+- [SQS consumer contract](docs/sqs-consumers.md)
