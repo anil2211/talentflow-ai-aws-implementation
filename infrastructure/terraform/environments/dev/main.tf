@@ -7,8 +7,8 @@ module "network" {
 }
 
 module "storage" {
-  source                              = "../../modules/storage"
-  name                                = "${var.project_name}-${var.environment}"
-  tags                                = var.tags
+  source                             = "../../modules/storage"
+  name                               = "${var.project_name}-${var.environment}"
+  tags                               = var.tags
   noncurrent_version_expiration_days = var.resume_version_retention_days
 }
