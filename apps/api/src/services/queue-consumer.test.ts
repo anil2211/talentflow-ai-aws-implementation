@@ -36,3 +36,15 @@ test("duplicate delivery is safe when the domain handler is idempotent", async (
   }
   assert.equal(executions, 1);
 });
+
+test("retains a processed message when acknowledgement fails", async () => {
+  let handled = 0;
+  const result = await processQueueMessage(
+    message(JSON.stringify(event)),
+    "resume.scan.requested",
+    async () => { handled += 1; },
+    async () => { throw new Error("SQS delete request failed"); }
+  );
+  assert.equal(result, "retry");
+  assert.equal(handled, 1);
+});
