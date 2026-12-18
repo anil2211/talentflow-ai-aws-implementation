@@ -123,8 +123,10 @@ function CandidatePortal({ user, token, onLogout }: { user: User; token: string;
     if (!file) return;
     setBusy(true); setError(""); setNotice("");
     try {
-      const mimeType = file.type === "application/pdf" ? "application/pdf" :
-        file.type === "application/vnd.openxmlformats-officedocument.wordprocessingml.document" ? file.type : "";
+      const extension = file.name.toLocaleLowerCase().split(".").pop();
+      const mimeType = file.type === "application/pdf" || (!file.type && extension === "pdf") ? "application/pdf" :
+        file.type === "application/vnd.openxmlformats-officedocument.wordprocessingml.document" || (!file.type && extension === "docx")
+          ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document" : "";
       if (!mimeType) throw new Error("Only PDF and DOCX files are supported.");
       if (file.size > 10 * 1024 * 1024) throw new Error("Resume must be 10 MB or smaller.");
       const signed = await request<ApiResult<{ uploadUrl: string; storageKey: string; headers: Record<string, string> }>>(
