@@ -28,7 +28,6 @@ async function mockCandidateApi(page: Page) {
     const url = new URL(route.request().url());
     const method = route.request().method();
     const path = url.pathname;
-    console.log("[mock-api]", method, path);
     if (path.endsWith("/auth/register") && method === "POST") {
       return route.fulfill({ status: 201, json: { data: { user: candidate, token: "candidate-test-token" } } });
     }
@@ -45,7 +44,7 @@ async function mockCandidateApi(page: Page) {
     if (path.endsWith("/applications") && method === "POST") return route.fulfill({ status: 201, json: { data: { id: "application-1" } } });
     return route.fulfill({ json: { data: {} } });
   });
-  await page.route("**/api/v1/jobs*", (route) => { console.log("[jobs-route]", route.request().url()); return route.fulfill({ json: { data: [job] } }); });
+  await page.route("**/api/v1/jobs*", (route) => route.fulfill({ json: { data: [job] } }));
 }
 
 async function mockRecruiterApi(page: Page) {
@@ -66,14 +65,14 @@ async function mockRecruiterApi(page: Page) {
   await page.route("**/api/v1/jobs*", (route) => route.fulfill({ json: { data: [job] } }));
 }
 
-test("candidate can register and reach the candidate portal", async ({ page }) => {
-  page.on("request", (request) => { if (request.url().includes("/api/v1/jobs")) console.log("[jobs-request]", request.url()); });
-  page.on("response", async (response) => {
-    if (response.url().includes("/api/v1/jobs")) {
-      console.log("[jobs-response]", response.status(), await response.text());
+test("candidate can register without loading recruiter-only endpoints", async ({ page }) => {
+  const crossRoleRequests: string[] = [];
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname;
+    if (["/api/v1/analytics/overview", "/api/v1/candidates", "/api/v1/applications", "/api/v1/interviews"].includes(path)) {
+      crossRoleRequests.push(path);
     }
   });
-  page.on("console", (message) => console.log("[browser-console]", message.type(), message.text()));
   await mockCandidateApi(page);
   await page.goto("/");
   await page.getByRole("button", { name: /new candidate/i }).click();
@@ -83,6 +82,7 @@ test("candidate can register and reach the candidate portal", async ({ page }) =
   await page.getByRole("button", { name: "Create candidate account" }).click();
   await expect(page.getByRole("heading", { name: /welcome, demo candidate/i })).toBeVisible();
   await expect(page.getByText(job.title)).toBeVisible();
+  expect(crossRoleRequests).toEqual([]);
 });
 
 test("candidate login failure is displayed without authenticating", async ({ page }) => {
@@ -110,9 +110,6 @@ test("recruiter can sign in and navigate to job openings", async ({ page }) => {
 for (const width of [320, 375, 768, 1024, 1440, 1920]) {
   test("candidate portal responsive layout at " + width + "px", async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
-    page.on("response", async (response) => {
-      if (response.url().includes("/api/v1/jobs")) console.log("[responsive-jobs]", response.status(), await response.text());
-    });
     await mockCandidateApi(page);
     await page.goto("/");
     await page.getByLabel("Email").fill(candidate.email);
