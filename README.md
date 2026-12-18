@@ -91,26 +91,27 @@ API readiness: http://localhost:3000/health
 | PATCH | `/api/v1/candidates/me` | Update candidate profile and write an audit event |
 | GET | `/api/v1/candidates/me/applications` | Candidate's own application history |
 | GET | `/api/v1/candidates/me/interviews` | Candidate-owned interview details and meeting link |
-| POST | `/api/v1/resumes/upload-url` | Candidate-owned presigned S3 upload URL |
-| POST | `/api/v1/resumes/confirm` | Verify uploaded object and record it as PENDING_SCAN |
-| GET | `/api/v1/resumes` | Candidate's resume metadata and scan state |
 | POST | `/api/v1/resumes/upload-url` | Candidate-owned presigned S3 upload URL (PDF/DOCX, max 10 MB) |
 | POST | `/api/v1/resumes/confirm` | Verify uploaded object and record it as PENDING_SCAN |
-| GET | `/api/v1/resumes` | Candidate's resume metadata and scan state |
+| GET | `/api/v1/resumes` | Candidate's resume metadata, malware scan and extraction state |
 | GET | `/api/v1/candidates` | Paginated candidate directory |
 | GET | `/api/v1/interviews` | Upcoming scheduled interviews (recruiter) |
 | POST | `/api/v1/interviews` | Schedule an interview |
-| POST | `/api/v1/screening/match` | Deterministic skill-overlap assessment for recruiters |
+| POST | `/api/v1/screening/match` | Evidence-bounded skill assessment and optional Ollama summary for recruiters |
 | GET | `/api/v1/analytics/overview` | Recruitment overview counts |
 
 ## Security and production readiness
 
-- Configure a restrictive `WEB_ORIGIN` allowlist and strong secrets through the hosting provider's secret manager.
-- Recruiter endpoints require a JWT with ADMIN or RECRUITER role. Candidate self-registration only creates CANDIDATE accounts. Application submission and resume operations require a candidate JWT; application identity is never accepted from the request body. Bootstrap an administrator using ADMIN_NAME, ADMIN_EMAIL and ADMIN_PASSWORD in a protected environment, then run the seed command.
-- Configure JWT_SECRET with at least 32 random characters. The current application does **not yet include malware scanning, LLM-based resume screening, email delivery, complete interview scheduling UI or full audit-event coverage**. Do not expose the application as production-ready until those controls are implemented and reviewed.
-- Resume files and real candidate data must never be committed to Git.
-- Resume uploads use short-lived presigned S3 URLs and are recorded as `PENDING_SCAN`. The scanner changes status to `SCANNING`, then either `AVAILABLE`, `REJECTED` or `SCAN_FAILED`. Never make quarantined files downloadable or available to recruiters.
-- Review Terraform plans and AWS pricing before applying infrastructure. RDS, NAT Gateway, ALB, EC2 and data transfer can incur charges.
+- Configure a restrictive `WEB_ORIGIN` allowlist and store secrets through the hosting provider's secret manager.
+- Recruiter endpoints require a JWT with ADMIN or RECRUITER role. Candidate self-registration only creates CANDIDATE accounts. Application identity is derived from the JWT, not trusted from the request body.
+- Configure `JWT_SECRET` with at least 32 random characters. Bootstrap an administrator using `ADMIN_NAME`, `ADMIN_EMAIL` and `ADMIN_PASSWORD` in a protected environment.
+- Resume uploads use short-lived presigned S3 URLs and remain private in quarantine until ClamAV marks them clean. Invalid signatures and detected malware are rejected; repeated scanner failures are held in `SCAN_FAILED`. Never expose quarantine objects.
+- PDF/DOCX extraction stores bounded structured evidence only, validates extracted values against parsed source text and does not persist the full extracted resume text. Scanned-image OCR is not enabled.
+- Screening keeps the deterministic skills-overlap score authoritative. Optional Ollama output can only select from validated evidence; no AI output can automatically reject or hire a candidate. Recruiter review is mandatory.
+- Application submission, application stage changes and interview scheduling create transactional email-outbox events. Actual email delivery requires valid SMTP configuration and the notification worker.
+- Recruiters can schedule interviews and candidates can view their interview details and meeting link in the candidate portal. Audit logging covers key application, resume and interview actions; it is not yet a complete compliance audit trail.
+- RDS and HTTPS ALB modules are opt-in and disabled by default. ECS/EC2 hosting, application IAM access to the RDS-managed secret, and SQS event consumption remain future work.
+- Review Terraform plans and AWS pricing before applying infrastructure. RDS, ALB, NAT Gateway, compute, storage, requests and data transfer can incur charges.
 - Never run `terraform apply` or `terraform destroy` without explicit approval.
 
 ## Project documentation
