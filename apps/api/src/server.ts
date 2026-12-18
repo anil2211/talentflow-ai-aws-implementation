@@ -8,6 +8,7 @@ import helmet from "helmet";
 import rateLimit from "express-rate-limit";
 import { Prisma, PrismaClient } from "@prisma/client";
 import { PrismaClientKnownRequestError } from "@prisma/client/runtime/library";
+import { calculateSkillMatch } from "./services/matching.js";
 import { z } from "zod";
 
 const app = express();
@@ -197,6 +198,26 @@ app.post("/api/v1/interviews", requireAuth, requireRole("ADMIN", "RECRUITER"), a
   try {
     const interview = await prisma.interview.create({ data: parsed.data });
     return res.status(201).json({ data: interview });
+  } catch (error) { return next(error); }
+});
+
+
+app.post("/api/v1/screening/match", requireAuth, requireRole("ADMIN", "RECRUITER"), async (req, res, next) => {
+  const input = z.object({ jobId: z.string().uuid(), candidateId: z.string().uuid() }).safeParse(req.body);
+  if (!input.success) return res.status(400).json({ error: "A valid jobId and candidateId are required" });
+  try {
+    const [job, candidate] = await Promise.all([
+      prisma.job.findUnique({ where: { id: input.data.jobId } }),
+      prisma.candidate.findUnique({ where: { id: input.data.candidateId } })
+    ]);
+    if (!job || !candidate) return res.status(404).json({ error: "Job or candidate not found" });
+    const assessment = calculateSkillMatch(job.requirements, candidate.skills);
+    const application = await prisma.application.upsert({
+      where: { jobId_candidateId: { jobId: job.id, candidateId: candidate.id } },
+      create: { jobId: job.id, candidateId: candidate.id, status: "SCREENING", matchScore: assessment.score },
+      update: { matchScore: assessment.score }
+    });
+    return res.json({ data: { applicationId: application.id, candidate: { id: candidate.id, name: candidate.fullName }, job: { id: job.id, title: job.title }, assessment, disclaimer: "Deterministic skills overlap only. A recruiter must review context and make all hiring decisions." } });
   } catch (error) { return next(error); }
 });
 
