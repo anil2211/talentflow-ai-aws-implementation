@@ -1,0 +1,6 @@
+ALTER TYPE "ResumeStatus" ADD VALUE 'SCANNING';
+ALTER TYPE "ResumeStatus" ADD VALUE 'SCAN_FAILED';
+ALTER TABLE "resumes"
+  ADD COLUMN "scan_attempts" INTEGER NOT NULL DEFAULT 0,
+  ADD COLUMN "scan_started_at" TIMESTAMP(3),
+  ADD COLUMN "scan_error" TEXT;
