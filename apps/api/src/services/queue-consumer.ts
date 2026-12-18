@@ -32,7 +32,7 @@ export async function runQueueConsumer(options: {
   const client = new SQSClient({ region: options.region ?? process.env.AWS_REGION ?? "ap-south-1" });
   try {
     while (!options.signal?.aborted) {
-      let response;
+      let response: { Messages?: QueueMessage[] };
       try {
         response = await client.send(new ReceiveMessageCommand({
           QueueUrl: options.queueUrl, MaxNumberOfMessages: 5, WaitTimeSeconds: 20,
