@@ -23,13 +23,72 @@ const nav: Array<{ label: Section; icon: typeof LayoutDashboard }> = [
   { label: "Analytics", icon: Activity }, { label: "Settings", icon: Settings2 }
 ];
 
+class ApiError extends Error {
+  readonly status: number;
+  readonly code?: string;
+  constructor(message: string, status: number, code?: string) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.code = code;
+  }
+}
+
+function friendlyHttpError(status: number, serverMessage?: string): string {
+  const known: Record<number, string> = {
+    400: "Some information is missing or invalid. Please review the form and try again.",
+    401: "Your session is invalid or has expired. Please sign in again.",
+    403: "You do not have permission to perform this action.",
+    404: "The requested information could not be found. Refresh the page and try again.",
+    409: "This action conflicts with an existing record. Refresh the page and review your changes.",
+    413: "The submitted file or request is too large.",
+    415: "This file or request format is not supported.",
+    422: "The submitted information could not be processed. Please check it and try again.",
+    429: "Too many requests. Please wait a moment before trying again.",
+    500: "Something went wrong on our server. Please try again shortly.",
+    502: "The service is temporarily unavailable. Please try again shortly.",
+    503: "The service is temporarily unavailable. Please try again later.",
+    504: "The server took too long to respond. Please try again."
+  };
+  if (status >= 500) return known[status] ?? "A server error occurred. Please try again later.";
+  return serverMessage?.trim() || known[status] || `The request could not be completed (HTTP ${status}).`;
+}
+
 async function request<T>(path: string, token?: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`${API}${path}`, {
-    ...init,
-    headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}), ...init?.headers }
-  });
-  const body = await response.json().catch(() => ({})) as { error?: string } & T;
-  if (!response.ok) throw new Error(body.error ?? `Request failed (${response.status})`);
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 25_000);
+  let response: Response;
+  try {
+    response = await fetch(`${API.replace(/\\/$/, "")}${path}`, {
+      ...init,
+      signal: init?.signal ?? controller.signal,
+      headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}), ...init?.headers }
+    });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") {
+      throw new ApiError("The request timed out. Check your connection and try again.", 0, "REQUEST_TIMEOUT");
+    }
+    if (error instanceof TypeError) {
+      throw new ApiError("Unable to connect to TalentFlow. Check that the API server is running and your internet connection is available.", 0, "NETWORK_ERROR");
+    }
+    throw new ApiError("An unexpected connection error occurred. Please try again.", 0, "CONNECTION_ERROR");
+  } finally {
+    clearTimeout(timeout);
+  }
+
+  const raw = await response.text();
+  let body: ({ error?: string; message?: string; code?: string } & T) | null = null;
+  if (raw) {
+    try { body = JSON.parse(raw) as { error?: string; message?: string; code?: string } & T; }
+    catch {
+      if (response.ok) throw new ApiError("The server returned an unreadable response. Please try again.", response.status, "INVALID_RESPONSE");
+    }
+  }
+  if (!response.ok) {
+    const serverMessage = body?.error ?? body?.message;
+    throw new ApiError(friendlyHttpError(response.status, serverMessage), response.status, body?.code);
+  }
+  if (!body) throw new ApiError("The server returned an empty response. Please try again.", response.status, "EMPTY_RESPONSE");
   return body;
 }
 function initials(name: string) { return name.split(/\s+/).slice(0, 2).map((part) => part[0]?.toUpperCase() ?? "").join(""); }
