@@ -32,3 +32,15 @@ module "database" {
   username                   = var.database_username
   tags                       = var.tags
 }
+
+module "load_balancer" {
+  count  = var.enable_public_alb ? 1 : 0
+  source = "../../modules/load_balancer"
+
+  name              = "${var.project_name}-${var.environment}"
+  vpc_id            = module.network.vpc_id
+  public_subnet_ids = module.network.public_subnet_ids
+  certificate_arn   = var.acm_certificate_arn
+  target_port       = 3000
+  tags              = var.tags
+}
