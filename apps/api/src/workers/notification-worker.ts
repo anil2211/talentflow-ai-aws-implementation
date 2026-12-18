@@ -23,17 +23,17 @@ const transporter = nodemailer.createTransport({
   connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 20_000
 });
 
-async function deliverNotification(id: string): Promise<void> {
+async function deliverNotification(id: string, fromQueue = false): Promise<void> {
   const item = await prisma.emailNotification.findUnique({ where: { id } });
   if (!item || item.status !== "PENDING" || item.attempts >= maxAttempts) return;
 
   const now = new Date();
-  if (item.nextAttemptAt && item.nextAttemptAt > now) return;
+  if (!fromQueue && item.nextAttemptAt && item.nextAttemptAt > now) return;
 
   const claimed = await prisma.emailNotification.updateMany({
     where: {
       id, status: "PENDING", attempts: { lt: maxAttempts },
-      OR: [{ nextAttemptAt: null }, { nextAttemptAt: { lte: now } }]
+      ...(fromQueue ? {} : { OR: [{ nextAttemptAt: null }, { nextAttemptAt: { lte: now } }] })
     },
     data: { status: "PROCESSING", processingStartedAt: now, attempts: { increment: 1 }, lastError: null }
   });
@@ -58,7 +58,9 @@ async function deliverNotification(id: string): Promise<void> {
         lastError: message
       }
     });
-    throw error;
+    // SMTP failures are persisted in the outbox with exponential backoff. Ack this
+    // queue delivery; the dispatcher will enqueue a fresh event when the retry is due.
+    return;
   }
 }
 
@@ -83,6 +85,10 @@ async function dispatchPendingNotifications(): Promise<void> {
   for (const item of pending) {
     try {
       await publishQueueEvent(createQueueEvent("notification.delivery.requested", item.id));
+      await prisma.emailNotification.updateMany({
+        where: { id: item.id, status: "PENDING" },
+        data: { nextAttemptAt: new Date(Date.now() + 5 * 60_000) }
+      });
     } catch (error) {
       // The outbox row remains pending and will be picked up by the next dispatch pass.
       console.error(`Unable to enqueue notification ${item.id}; outbox retry remains active:`, error);
@@ -125,7 +131,7 @@ if (notificationQueueUrl) {
   const consumer = runQueueConsumer({
     queueUrl: notificationQueueUrl,
     eventType: "notification.delivery.requested",
-    handler: async (event) => deliverNotification(event.aggregateId),
+    handler: async (event) => deliverNotification(event.aggregateId, true),
     signal: controller.signal
   });
   while (!stopping) {

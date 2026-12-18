@@ -1,4 +1,4 @@
-import { DeleteMessageCommand, ReceiveMessageCommand, SQSClient } from "@aws-sdk/client-sqs";
+import { ChangeMessageVisibilityCommand, DeleteMessageCommand, ReceiveMessageCommand, SQSClient } from "@aws-sdk/client-sqs";
 import { parseQueueEvent, type QueueEvent } from "./queue.js";
 
 export type QueueMessage = { Body?: string; ReceiptHandle?: string; MessageId?: string };
@@ -49,10 +49,26 @@ export async function runQueueConsumer(options: {
       }
       for (const message of response.Messages ?? []) {
         if (options.signal?.aborted) break;
-        const outcome = await processQueueMessage(message, options.eventType, options.handler, async () => {
-          await client.send(new DeleteMessageCommand({ QueueUrl: options.queueUrl, ReceiptHandle: message.ReceiptHandle! }));
-        });
-        if (outcome === "retry") console.error("SQS message retained for retry.", { messageId: message.MessageId, eventType: options.eventType });
+        const heartbeat = setInterval(() => {
+          void client.send(new ChangeMessageVisibilityCommand({
+            QueueUrl: options.queueUrl,
+            ReceiptHandle: message.ReceiptHandle!,
+            VisibilityTimeout: 120
+          })).catch((error: unknown) => {
+            console.error("Unable to extend SQS message visibility.", {
+              messageId: message.MessageId,
+              error: error instanceof Error ? error.message : "Unknown visibility extension error"
+            });
+          });
+        }, 60_000);
+        try {
+          const outcome = await processQueueMessage(message, options.eventType, options.handler, async () => {
+            await client.send(new DeleteMessageCommand({ QueueUrl: options.queueUrl, ReceiptHandle: message.ReceiptHandle! }));
+          });
+          if (outcome === "retry") console.error("SQS message retained for retry.", { messageId: message.MessageId, eventType: options.eventType });
+        } finally {
+          clearInterval(heartbeat);
+        }
       }
     }
   } finally { client.destroy(); }

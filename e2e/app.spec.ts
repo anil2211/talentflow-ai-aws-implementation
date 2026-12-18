@@ -47,7 +47,9 @@ async function mockCandidateApi(page: Page) {
   await page.route("**/api/v1/jobs*", (route) => route.fulfill({ json: { data: [job] } }));
 }
 
-async function mockRecruiterApi(page: Page) {
+async function mockRecruiterApi(page: Page): Promise<{ wasCreated: () => boolean }> {
+  let createdJob = false;
+  let jobs = [job];
   await page.route("**/api/v1/**", async (route) => {
     const url = new URL(route.request().url());
     const path = url.pathname;
@@ -56,20 +58,26 @@ async function mockRecruiterApi(page: Page) {
       return route.fulfill({ json: { data: { user: recruiter, token: "recruiter-test-token" } } });
     }
     if (path.endsWith("/analytics/overview")) return route.fulfill({ json: { data: { openJobs: 1, candidates: 1, applications: 2, scheduledInterviews: 1, hires: 0 } } });
-    if (path.endsWith("/jobs")) return route.fulfill({ json: { data: [job] } });
+    if (path.endsWith("/jobs") && method === "POST") {
+      createdJob = true;
+      const created = { ...job, id: "d2b9c9f0-1f1a-4b2d-9d31-1c3a6a8f0002", title: "Platform Engineer" };
+      jobs = [created, ...jobs];
+      return route.fulfill({ status: 201, json: { data: created } });
+    }
+    if (path.endsWith("/jobs")) return route.fulfill({ json: { data: jobs } });
     if (path.endsWith("/candidates")) return route.fulfill({ json: { data: [] } });
     if (path.endsWith("/applications")) return route.fulfill({ json: { data: [] } });
     if (path.endsWith("/interviews")) return route.fulfill({ json: { data: [] } });
     return route.fulfill({ json: { data: {} } });
   });
-  await page.route("**/api/v1/jobs*", (route) => route.fulfill({ json: { data: [job] } }));
+  return { wasCreated: () => createdJob };
 }
 
 test("candidate can register without loading recruiter-only endpoints", async ({ page }) => {
   const crossRoleRequests: string[] = [];
   page.on("request", (request) => {
     const path = new URL(request.url()).pathname;
-    if (["/api/v1/analytics/overview", "/api/v1/candidates", "/api/v1/applications", "/api/v1/interviews"].includes(path)) {
+    if (request.method() === "GET" && ["/api/v1/analytics/overview", "/api/v1/candidates", "/api/v1/applications", "/api/v1/interviews"].includes(path)) {
       crossRoleRequests.push(path);
     }
   });
@@ -82,6 +90,10 @@ test("candidate can register without loading recruiter-only endpoints", async ({
   await page.getByRole("button", { name: "Create candidate account" }).click();
   await expect(page.getByRole("heading", { name: /welcome, demo candidate/i })).toBeVisible();
   await expect(page.getByText(job.title)).toBeVisible();
+  await page.getByRole("button", { name: "Apply for this role" }).click();
+  await page.getByLabel(/Cover letter/i).fill("I have hands-on experience with AWS, Linux and Terraform.");
+  await page.getByRole("button", { name: "Submit application" }).click();
+  await expect(page.getByText(/Application submitted/)).toBeVisible();
   expect(crossRoleRequests).toEqual([]);
 });
 
@@ -96,7 +108,7 @@ test("candidate login failure is displayed without authenticating", async ({ pag
 });
 
 test("recruiter can sign in and navigate to job openings", async ({ page }) => {
-  await mockRecruiterApi(page);
+  const recruiterApi = await mockRecruiterApi(page);
   await page.goto("/");
   await page.getByLabel("Email").fill(recruiter.email);
   await page.getByLabel("Password").fill("Recruiter-Test-Password");
@@ -105,6 +117,15 @@ test("recruiter can sign in and navigate to job openings", async ({ page }) => {
   await expect(page.getByText(job.title)).toBeVisible();
   await page.getByRole("button", { name: "Job openings" }).click();
   await expect(page.getByRole("heading", { name: "Job openings" })).toBeVisible();
+  await page.getByRole("button", { name: /create job/i }).click();
+  await page.getByLabel("Job title").fill("Platform Engineer");
+  await page.getByLabel("Department").fill("Engineering");
+  await page.getByLabel("Location").fill("Indore / Remote");
+  await page.getByLabel(/Required skills/).fill("AWS, Terraform, Docker");
+  await page.getByLabel("Job description").fill("Build secure and reliable cloud platform infrastructure.");
+  await page.getByRole("button", { name: "Create position" }).click();
+  await expect(page.getByText("Job opening created successfully.")).toBeVisible();
+  expect(recruiterApi.wasCreated()).toBe(true);
 });
 
 for (const width of [320, 375, 768, 1024, 1440, 1920]) {
