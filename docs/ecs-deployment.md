@@ -30,7 +30,7 @@ Use `container_task_secret_environment` and `container_task_secret_arns` in the 
 
 The dev environment intentionally uses public subnets with public IP assignment to avoid a NAT Gateway's ongoing hourly and data-processing charges. Task security groups allow inbound API/web ports only from the ALB security group; worker tasks have no inbound rule. Outbound access is needed for ECR pulls, CloudWatch Logs, S3, SQS, PostgreSQL, SMTP and ClamAV. This is a cost-conscious development topology, not the preferred production isolation model. Production should use private app subnets with required NAT or VPC endpoints after a cost/security review.
 
-The resume scan worker requires a reachable ClamAV daemon. This repository does not provision ClamAV. PostgreSQL and SMTP are external dependencies supplied through secrets. Do not set worker counts above zero until their dependencies and health are verified.
+The resume scan worker requires a reachable ClamAV daemon. This repository does not provision ClamAV. PostgreSQL and SMTP are external dependencies supplied through secrets. Do not enable ECS services until all dependencies are reachable; set any worker desired count to zero if its dependency is not ready.
 
 ## Release gates
 
