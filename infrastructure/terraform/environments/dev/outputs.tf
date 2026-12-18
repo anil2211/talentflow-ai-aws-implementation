@@ -15,6 +15,26 @@ output "resume_dead_letter_queue_url" {
   value       = module.messaging.resume_dlq_url
 }
 
+output "extraction_processing_queue_url" {
+  description = "Encrypted SQS queue URL for resume extraction events."
+  value       = module.messaging.extraction_queue_url
+}
+
+output "extraction_dead_letter_queue_url" {
+  description = "Encrypted SQS dead-letter queue URL for failed extraction events."
+  value       = module.messaging.extraction_dlq_url
+}
+
+output "notification_processing_queue_url" {
+  description = "Encrypted SQS queue URL for notification events."
+  value       = module.messaging.notification_queue_url
+}
+
+output "notification_dead_letter_queue_url" {
+  description = "Encrypted SQS dead-letter queue URL for failed notification events."
+  value       = module.messaging.notification_dlq_url
+}
+
 output "database_endpoint" {
   description = "Private RDS endpoint when the optional database is enabled."
   value       = try(module.database[0].endpoint, null)

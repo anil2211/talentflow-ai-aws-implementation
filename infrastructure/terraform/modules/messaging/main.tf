@@ -27,6 +27,46 @@ resource "aws_sqs_queue" "resume_processing" {
   tags = var.tags
 }
 
+resource "aws_sqs_queue" "extraction_dlq" {
+  name                      = "${var.name}-extraction-dlq"
+  message_retention_seconds = 1209600
+  sqs_managed_sse_enabled   = true
+  tags                      = var.tags
+}
+
+resource "aws_sqs_queue" "extraction_processing" {
+  name                       = "${var.name}-extraction-processing"
+  visibility_timeout_seconds = 300
+  message_retention_seconds  = 345600
+  receive_wait_time_seconds  = 20
+  sqs_managed_sse_enabled    = true
+  redrive_policy = jsonencode({
+    deadLetterTargetArn = aws_sqs_queue.extraction_dlq.arn
+    maxReceiveCount     = 5
+  })
+  tags = var.tags
+}
+
+resource "aws_sqs_queue" "notification_dlq" {
+  name                      = "${var.name}-notification-dlq"
+  message_retention_seconds = 1209600
+  sqs_managed_sse_enabled   = true
+  tags                      = var.tags
+}
+
+resource "aws_sqs_queue" "notification_processing" {
+  name                       = "${var.name}-notification-processing"
+  visibility_timeout_seconds = 300
+  message_retention_seconds  = 345600
+  receive_wait_time_seconds  = 20
+  sqs_managed_sse_enabled    = true
+  redrive_policy = jsonencode({
+    deadLetterTargetArn = aws_sqs_queue.notification_dlq.arn
+    maxReceiveCount     = 5
+  })
+  tags = var.tags
+}
+
 resource "aws_cloudwatch_metric_alarm" "resume_dlq_messages" {
   alarm_name          = "${var.name}-resume-dlq-not-empty"
   alarm_description   = "Resume processing messages have reached the dead-letter queue."

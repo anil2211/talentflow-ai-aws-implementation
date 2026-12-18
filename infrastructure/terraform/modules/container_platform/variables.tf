@@ -6,8 +6,13 @@ variable "resume_bucket_arn" {
   type = string
 }
 
-variable "resume_queue_arn" {
-  type = string
+variable "queue_arns" {
+  description = "Exact SQS processing queue ARNs the ECS application task may publish to or consume from."
+  type        = list(string)
+  validation {
+    condition     = length(var.queue_arns) >= 3 && alltrue([for arn in var.queue_arns : can(regex("^arn:aws(-[a-z]+)?:sqs:", arn))])
+    error_message = "Provide at least three valid SQS queue ARNs for resume scan, extraction, and notifications."
+  }
 }
 
 variable "secret_arns" {

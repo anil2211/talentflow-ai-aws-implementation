@@ -105,7 +105,7 @@ data "aws_iam_policy_document" "application_task" {
     sid       = "ResumeQueueAccess"
     effect    = "Allow"
     actions   = ["sqs:SendMessage", "sqs:ReceiveMessage", "sqs:DeleteMessage", "sqs:ChangeMessageVisibility", "sqs:GetQueueAttributes"]
-    resources = [var.resume_queue_arn]
+    resources = var.queue_arns
   }
 
   dynamic "statement" {
