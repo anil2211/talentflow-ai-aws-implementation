@@ -10,10 +10,10 @@ A full-stack recruitment and talent-management platform with a React + Tailwind 
 - **API:** Express, TypeScript, Helmet, CORS allowlist, JSON payload limits and API rate limiting.
 - **Database:** PostgreSQL with Prisma schema and initial migration for users, jobs, candidates, applications, resumes, interviews and audit logs.
 - **API endpoints:** candidate registration/login with bcrypt password hashing and expiring JWTs; role-guarded recruiter operations; health/readiness, job listing/creation, candidate application intake, candidate listing, interview listing/creation and overview analytics.
-- **Infrastructure:** Terraform foundation for VPC and public/private subnet tiers. No AWS resources are created automatically.
-- **CI:** GitHub Actions typecheck and build workflow.
+- **Infrastructure:** Terraform foundation for VPC and public/private subnet tiers plus a private, encrypted, versioned S3 resume bucket with TLS-only policy and lifecycle rules. No AWS resources are created automatically.
+- **CI:** GitHub Actions typecheck, unit tests, web/API build and Terraform format/validation workflow.
 
-The dashboard currently contains illustrative preview metrics and candidate/activity examples. Job rows are fetched from the API. Do not treat preview metrics as production analytics until they are connected to persisted data.
+The skill-matching endpoint is a transparent deterministic requirements-overlap baseline, not an LLM. It must support recruiter review and must never automatically reject candidates. The dashboard currently contains illustrative preview metrics and candidate/activity examples. Job rows are fetched from the API. Do not treat preview metrics as production analytics until they are connected to persisted data.
 
 ## Local development
 
@@ -54,7 +54,7 @@ API readiness: http://localhost:3000/health
 | POST | `/api/v1/applications` | Submit a candidate application |
 | GET | `/api/v1/candidates` | Paginated candidate directory |
 | GET | `/api/v1/interviews` | Upcoming scheduled interviews |
-| POST | `/api/v1/interviews` | Schedule an interview |
+| POST | `/api/v1/interviews` | Schedule an interview |\n| POST | `/api/v1/screening/match` | Deterministic skill-overlap assessment for recruiters |
 | GET | `/api/v1/analytics/overview` | Recruitment overview counts |
 
 ## Security and production readiness
